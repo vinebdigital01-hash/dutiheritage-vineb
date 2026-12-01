@@ -15,8 +15,21 @@ function pruneExpired(now: number) {
   }
 }
 
+function extractClientIp(req: Request): string {
+  const forwarded = req.headers?.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return (
+    req.headers?.get("x-real-ip")?.trim() ||
+    req.headers?.get("cf-connecting-ip")?.trim() ||
+    "unknown-ip"
+  );
+}
+
 export function applyRateLimit(req: Request, config: RateLimitConfig, identifier: string = "") {
-  const ip = req.headers?.get("x-forwarded-for") || "unknown-ip";
+  const ip = extractClientIp(req);
   let pathname = "";
   try {
     pathname = new URL(req.url).pathname;
@@ -43,9 +56,10 @@ export function applyRateLimit(req: Request, config: RateLimitConfig, identifier
       path: pathname,
       ip: ip,
     }).catch(() => {});
+    const retryAfterSec = Math.max(1, Math.ceil((record.resetTime - now) / 1000));
     return NextResponse.json(
       { error: "Too many requests, please try again later." },
-      { status: 429 }
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } }
     );
   }
 

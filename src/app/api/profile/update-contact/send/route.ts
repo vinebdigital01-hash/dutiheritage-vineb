@@ -9,6 +9,7 @@ import {
   emailOtpBlock,
 } from "@/lib/email";
 import { verifyIdToken } from "@/lib/auth";
+import { getBotApiKey } from "@/lib/bot-auth";
 
 export async function POST(req: Request) {
   try {
@@ -47,7 +48,10 @@ export async function POST(req: Request) {
 
     if (type === "phone") {
       const botUrl = process.env.WHATSAPP_BOT_API_URL || "http://localhost:4000/internal/send-message";
-      const botKey = process.env.WHATSAPP_BOT_API_KEY || "duti_bot_secret_key_2026";
+      const botKey = getBotApiKey();
+      if (!botKey) {
+        return NextResponse.json({ error: "WhatsApp service is not configured on the server" }, { status: 503 });
+      }
       const message = `*Duti Heritage*\n\nYour verification code to update your profile is: *${otp}*\n\n_Valid for 5 minutes._`;
       
       await fetch(botUrl, {

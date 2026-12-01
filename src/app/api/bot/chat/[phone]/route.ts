@@ -3,7 +3,7 @@ import { ChatMessage } from "@/models/ChatMessage";
 import { ChatSession } from "@/models/ChatSession";
 import { Order } from "@/models";
 import { handleApiError, jsonOk, jsonCreated, ApiError } from "@/lib/api";
-import { validateBotApiKey } from "@/lib/bot-auth";
+import { validateBotApiKey, getBotApiKey } from "@/lib/bot-auth";
 import { sendWhatsApp } from "@/lib/whatsapp";
 
 export async function GET(
@@ -103,18 +103,17 @@ export async function PATCH(
         process.env.BOT_API_URL ||
         "https://dutiheritage-bot.onrender.com"
       ).trim().replace(/\/$/, "");
-      const botApiKey =
-        process.env.BOT_API_KEY ||
-        process.env.WHATSAPP_BOT_API_KEY ||
-        "duti_bot_secret_key_2026";
-      fetch(`${botUrl}/api/bot-mode`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-bot-api-key": botApiKey,
-        },
-        body: JSON.stringify({ phone, mode }),
-      }).catch(() => undefined);
+      const botApiKey = getBotApiKey();
+      if (botApiKey) {
+        fetch(`${botUrl}/api/bot-mode`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-bot-api-key": botApiKey,
+          },
+          body: JSON.stringify({ phone, mode }),
+        }).catch(() => undefined);
+      }
     }
 
     return jsonOk(session);
@@ -158,24 +157,23 @@ export async function POST(
       "https://dutiheritage-bot.onrender.com"
     ).trim().replace(/\/$/, "");
 
-    const botApiKey =
-      process.env.BOT_API_KEY ||
-      process.env.WHATSAPP_BOT_API_KEY ||
-      "duti_bot_secret_key_2026";
+    const botApiKey = getBotApiKey();
 
-    try {
-      const res = await fetch(`${botUrl}/internal/send-message`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-bot-api-key": botApiKey,
-        },
-        body: JSON.stringify({ phone, message: text }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (res.ok) delivered = true;
-    } catch {
-      // internal send endpoint not reachable
+    if (botApiKey) {
+      try {
+        const res = await fetch(`${botUrl}/internal/send-message`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-bot-api-key": botApiKey,
+          },
+          body: JSON.stringify({ phone, message: text }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) delivered = true;
+      } catch {
+        // internal send endpoint not reachable
+      }
     }
 
     if (!delivered) {

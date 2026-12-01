@@ -91,8 +91,14 @@ const OrderSchema = new Schema(
       enum: ["pending", "paid", "partially_paid", "failed", "refunded"],
       default: "pending",
     },
-    razorpayOrderId: { type: String },
-    razorpayPaymentId: { type: String },
+    razorpayOrderId: {
+      type: String,
+      set: (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined),
+    },
+    razorpayPaymentId: {
+      type: String,
+      set: (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined),
+    },
     refundedAmount: { type: Number, default: 0 },
     refunds: {
       type: [
@@ -142,6 +148,15 @@ OrderSchema.index({ "customer.phone": 1 });
 OrderSchema.index({ "customer.email": 1 });
 OrderSchema.index({ "customer.name": 1 });
 OrderSchema.index({ "customer.city": 1 });
+OrderSchema.index(
+  { razorpayPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      razorpayPaymentId: { $type: "string", $gt: "" },
+    },
+  }
+);
 
 export type OrderDocument = InferSchemaType<typeof OrderSchema> & {
   _id: Schema.Types.ObjectId;

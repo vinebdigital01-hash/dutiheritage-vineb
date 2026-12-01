@@ -1,6 +1,7 @@
 /**
  * WhatsApp via Interakt or Wati. Skips when not configured.
  */
+import { getBotApiKey } from "@/lib/bot-auth";
 
 export function isWhatsAppConfigured(): boolean {
   const provider = (process.env.WHATSAPP_PROVIDER || "").toLowerCase();
@@ -71,10 +72,11 @@ async function sendBotMessage(phone: string, input: SendWhatsAppInput): Promise<
   rawUrl = rawUrl.trim().replace(/\/$/, "");
   const botUrl = rawUrl.endsWith("/api/notify") ? rawUrl : `${rawUrl}/api/notify`;
 
-  const apiKey =
-    process.env.WHATSAPP_BOT_API_KEY ||
-    process.env.BOT_API_KEY ||
-    "duti_bot_secret_key_2026";
+  const apiKey = getBotApiKey();
+  if (!apiKey) {
+    console.error("[whatsapp/bot] BOT_API_KEY / WHATSAPP_BOT_API_KEY is not configured");
+    return { ok: false, error: "WhatsApp bot API key is not configured" };
+  }
 
   let cleanPhone = digitsOnly(phone);
   if (cleanPhone.length === 10) cleanPhone = `91${cleanPhone}`;

@@ -11,6 +11,7 @@ import {
 } from "@/lib/email";
 import { ApiError } from "@/lib/api";
 import type { AuthUser } from "@/lib/auth";
+import { getBotApiKey } from "@/lib/bot-auth";
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
@@ -109,7 +110,10 @@ export async function startAccountMerge(opts: {
     const botUrl =
       process.env.WHATSAPP_BOT_API_URL ||
       "http://localhost:4000/internal/send-message";
-    const botKey = process.env.WHATSAPP_BOT_API_KEY || "duti_bot_secret_key_2026";
+    const botKey = getBotApiKey();
+    if (!botKey) {
+      throw new ApiError("WhatsApp service is not configured on the server", 503);
+    }
     await fetch(botUrl, {
       method: "POST",
       headers: {

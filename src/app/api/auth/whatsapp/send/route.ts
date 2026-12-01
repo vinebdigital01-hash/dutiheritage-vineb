@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { applyRateLimit } from "@/lib/rate-limit";
+import { getBotApiKey } from "@/lib/bot-auth";
 import { connectDB } from "@/lib/mongodb";
 import { OtpSession } from "@/models/OtpSession";
 
@@ -11,6 +13,11 @@ function resolveBotNotifyUrl(): string {
 }
 
 export async function POST(req: Request) {
+  const shortLimit = applyRateLimit(req, { limit: 5, windowMs: 60_000 }, "otp_send_1m");
+  if (shortLimit) return shortLimit;
+  const hourlyLimit = applyRateLimit(req, { limit: 15, windowMs: 60 * 60_000 }, "otp_send_1h");
+  if (hourlyLimit) return hourlyLimit;
+
   try {
     const { phone } = await req.json();
     if (!phone) {
@@ -59,8 +66,7 @@ export async function POST(req: Request) {
     });
 
     const botUrl = resolveBotNotifyUrl();
-    const botKey =
-      process.env.BOT_API_KEY || process.env.WHATSAPP_BOT_API_KEY || "";
+    const botKey = getBotApiKey();
 
     if (!botKey) {
       console.error("[WhatsApp OTP] BOT_API_KEY missing");

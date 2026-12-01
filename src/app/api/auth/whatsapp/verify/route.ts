@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { applyRateLimit } from "@/lib/rate-limit";
 import { connectDB } from "@/lib/mongodb";
 import { OtpSession } from "@/models/OtpSession";
 import { Customer } from "@/models/Customer";
@@ -6,6 +7,11 @@ import { getAdminApp } from "@/lib/auth";
 import { getAuth } from "firebase-admin/auth";
 
 export async function POST(req: Request) {
+  const shortLimit = applyRateLimit(req, { limit: 10, windowMs: 60_000 }, "otp_verify_1m");
+  if (shortLimit) return shortLimit;
+  const hourlyLimit = applyRateLimit(req, { limit: 30, windowMs: 60 * 60_000 }, "otp_verify_1h");
+  if (hourlyLimit) return hourlyLimit;
+
   try {
     const { phone, otp } = await req.json();
     if (!phone || !otp) {

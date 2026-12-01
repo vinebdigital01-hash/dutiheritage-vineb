@@ -46,7 +46,7 @@ export async function GET(request: Request) {
       return new Response(JSON.stringify({
         reviews: docs.map((d) => toReview(d)),
         count: docs.length,
-      }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } });
+      }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store, max-age=0" } });
     }
 
     const docs = await Review.find({

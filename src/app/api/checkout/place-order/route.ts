@@ -9,7 +9,8 @@ import { toOrder } from "@/lib/mappers";
 import { sendOrderPlaced, sendWelcome, sendAdminNewOrderAlert } from "@/lib/automations";
 import {
   isRazorpayConfigured,
-  verifyRazorpaySignature,
+  verifyRazorpayPayment,
+  toPaise,
 } from "@/lib/razorpay";
 import {
   getCheckoutSettings,
@@ -168,26 +169,39 @@ export async function POST(request: Request) {
 
     if (needsOnlinePay && totals.amountToPayNow > 0) {
       if (isRazorpayConfigured()) {
-        if (
-          !body.razorpay?.orderId ||
-          !body.razorpay?.paymentId ||
-          !body.razorpay?.signature
-        ) {
+        const cleanRzpOrderId = body.razorpay?.orderId?.trim();
+        const cleanRzpPaymentId = body.razorpay?.paymentId?.trim();
+        const cleanRzpSignature = body.razorpay?.signature?.trim();
+
+        if (!cleanRzpOrderId || !cleanRzpPaymentId || !cleanRzpSignature) {
           throw new ApiError("Razorpay payment details are required", 400);
         }
 
-        const valid = verifyRazorpaySignature({
-          razorpayOrderId: body.razorpay.orderId,
-          razorpayPaymentId: body.razorpay.paymentId,
-          razorpaySignature: body.razorpay.signature,
-        });
-
-        if (!valid) {
-          throw new ApiError("Invalid Razorpay payment signature", 400);
+        const existingPaymentOrder = await Order.findOne({
+          razorpayPaymentId: cleanRzpPaymentId,
+        })
+          .select("orderId")
+          .lean();
+        if (existingPaymentOrder) {
+          throw new ApiError(
+            "This Razorpay payment has already been used for another order.",
+            409
+          );
         }
 
-        razorpayOrderId = body.razorpay.orderId;
-        razorpayPaymentId = body.razorpay.paymentId;
+        const verification = await verifyRazorpayPayment({
+          razorpayOrderId: cleanRzpOrderId,
+          razorpayPaymentId: cleanRzpPaymentId,
+          razorpaySignature: cleanRzpSignature,
+          expectedAmountPaise: toPaise(totals.amountToPayNow),
+        });
+
+        if (!verification.ok) {
+          throw new ApiError(verification.reason, verification.statusCode);
+        }
+
+        razorpayOrderId = cleanRzpOrderId;
+        razorpayPaymentId = cleanRzpPaymentId;
         paymentStatus =
           paymentMethod === "partial" ? "partially_paid" : "paid";
       } else {
