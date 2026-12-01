@@ -315,7 +315,28 @@ export function ProductForm({ productId }: { productId?: string }) {
           lowStockThreshold: Number(form.lowStockThreshold) || 5,
           hsn: form.hsn.trim() || "6104",
           gstRate: Number(form.gstRate) || 5,
-          inventory: form.inventory.map(i => ({ size: i.size.trim(), color: i.color?.trim(), stock: Number(i.stock) || 0, sku: i.sku.trim() })),
+          inventory: (() => {
+            const colorList = form.colors.split(',').map(c => c.trim()).filter(Boolean);
+            const sizeList = form.sizes.length > 0 ? form.sizes : ["Free Size"];
+            const activeColors = colorList.length > 0 ? colorList : [""];
+            if (!form.trackInventory) {
+              return form.inventory.map(i => ({ size: i.size.trim(), color: i.color?.trim() || "", stock: Number(i.stock) || 0, sku: i.sku.trim() }));
+            }
+            const cleanRows = [];
+            for (const c of activeColors) {
+              for (const sz of sizeList) {
+                const match = form.inventory.find(i => i.size === sz && (i.color || "") === c)
+                  || (activeColors.length === 1 ? form.inventory.find(i => i.size === sz && !(i.color || "").trim()) : undefined);
+                cleanRows.push({
+                  size: sz,
+                  color: c,
+                  stock: match ? Number(match.stock) || 0 : 0,
+                  sku: match?.sku?.trim() || "",
+                });
+              }
+            }
+            return cleanRows;
+          })(),
         };
 
       if (!payload.name || !payload.image || !payload.collectionId) {

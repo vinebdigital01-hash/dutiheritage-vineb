@@ -11,7 +11,7 @@ function normalizeSizeKey(s: string): string {
     .replace(/\s+/g, " ");
 }
 
-/** Match inventory row to a size label (case/spacing tolerant; Free Size aliases). */
+/** Match inventory row to a size label + optional color (prefers exact color before legacy uncolored rows). */
 export function findInventoryRow(
   product: { inventory?: InventoryRow[] | null; sizes?: string[] },
   size: string,
@@ -20,15 +20,45 @@ export function findInventoryRow(
   const rows = product.inventory || [];
   if (!rows.length) return undefined;
   const want = normalizeSizeKey(size);
+  const wantColor = String(color || "").trim().toLowerCase();
   const aliases = new Set(
     [want, "free size", "onesize", "one size", "os", "free"].filter(Boolean)
   );
 
-  const exact = rows.find((r) => {
-    const sizeMatch = normalizeSizeKey(r.size || "") === want;
-    if (!color) return sizeMatch;
-    return sizeMatch && (!r.color || r.color === color);
-  });
+  const matchesSize = (r: InventoryRow, allowFreeAliases: boolean) => {
+    const k = normalizeSizeKey(r.size || "");
+    if (k === want) return true;
+    if (!allowFreeAliases) return false;
+    return (
+      !k ||
+      k === "free size" ||
+      k === "free" ||
+      k === "one size" ||
+      k === "onesize" ||
+      k === "os" ||
+      k === "default"
+    );
+  };
+
+  const findBestForSize = (allowFreeAliases: boolean) => {
+    if (wantColor) {
+      const exactColor = rows.find(
+        (r) =>
+          matchesSize(r, allowFreeAliases) &&
+          String(r.color || "").trim().toLowerCase() === wantColor
+      );
+      if (exactColor) return exactColor;
+    }
+    const uncolored = rows.find(
+      (r) => matchesSize(r, allowFreeAliases) && !String(r.color || "").trim()
+    );
+    if (uncolored) return uncolored;
+
+    const matchingSize = rows.filter((r) => matchesSize(r, allowFreeAliases));
+    return matchingSize.find((r) => Number(r.stock || 0) > 0) || matchingSize[0];
+  };
+
+  const exact = findBestForSize(false);
   if (exact) return exact;
 
   if (
@@ -37,20 +67,7 @@ export function findInventoryRow(
     want === "one size" ||
     want === "onesize"
   ) {
-    const free = rows.find((r) => {
-      const k = normalizeSizeKey(r.size || "");
-      const sizeMatch = (
-        !k ||
-        k === "free size" ||
-        k === "free" ||
-        k === "one size" ||
-        k === "onesize" ||
-        k === "os" ||
-        k === "default"
-      );
-      if (!color) return sizeMatch;
-      return sizeMatch && (!r.color || r.color === color);
-    });
+    const free = findBestForSize(true);
     if (free) return free;
   }
 

@@ -334,8 +334,8 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
   const addToCart = React.useCallback((product: Product, size: string, color?: string) => {
     setCart((prev) => {
       const cartItemId = color ? `${product.id}-${size}-${color}` : `${product.id}-${size}`;
-      const max = maxPurchasableQty(product, size);
-      const used = qtyOfProductSizeInCart(prev, product.id, size);
+      const max = maxPurchasableQty(product, size, color);
+      const used = qtyOfProductSizeInCart(prev, product.id, size, color);
       if (max !== null && used >= max) {
         return prev;
       }
@@ -385,9 +385,9 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
         const newQty = item.quantity + delta;
         if (newQty < 1) return item;
         if (delta > 0) {
-          const max = maxPurchasableQty(item, item.selectedSize);
+          const max = maxPurchasableQty(item, item.selectedSize, item.selectedColor);
           if (max !== null) {
-            const usedByOthers = qtyOfProductSizeInCart(prev, item.id, item.selectedSize) - item.quantity;
+            const usedByOthers = qtyOfProductSizeInCart(prev, item.id, item.selectedSize, item.selectedColor) - item.quantity;
             const allowed = Math.max(0, max - usedByOthers);
             if (newQty > allowed) {
               return { ...item, quantity: Math.max(item.quantity, allowed) };

@@ -260,7 +260,27 @@ export async function setAbsoluteStock(
       meta
     );
 
+    if (product.slug) {
+      try {
+        const { revalidatePath } = await import("next/cache");
+        revalidatePath(`/products/${product.slug}`);
+      } catch {
+        /* non-Next callers */
+      }
+    }
+
     updatedCount += 1;
+  }
+
+  if (updatedCount > 0) {
+    try {
+      const { revalidatePath } = await import("next/cache");
+      revalidatePath("/");
+      revalidatePath("/collections/[slug]", "page");
+      revalidatePath("/collections/all");
+    } catch {
+      /* non-Next callers */
+    }
   }
 
   return updatedCount;

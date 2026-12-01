@@ -16,6 +16,7 @@ import { authHeaders } from "@/lib/checkout-client";
 import { trackEvent, trackPageDuration } from "@/lib/track-client";
 import type { ReviewDTO } from "@/lib/reviews";
 import { compressImageForUpload } from "@/lib/image-compress";
+import { findInventoryRow } from "@/lib/cart-stock";
 
 const getVideoInfo = (url: string) => {
   if (url.includes('instagram.com')) {
@@ -148,8 +149,8 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
   const c = product.colors && product.colors.length > 0 ? product.colors[0] : undefined;
     const firstAvailableSize = sizes.find(s => {
       if (!isInventoryTracked) return true;
-      const inv = product.inventory?.find(i => i.size === s && (!i.color || i.color === c));
-      return inv ? inv.stock > 0 : false;
+      const inv = findInventoryRow(product, s, c);
+      return inv ? Number(inv.stock || 0) > 0 : false;
     }) || sizes[0];
 
   const [selectedSize, setSelectedSize] = useState(firstAvailableSize);
@@ -573,13 +574,11 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
                     let stockLeft = 0;
                     
                     if (isInventoryTracked && product.inventory) {
-                      const inv = product.inventory.find(i => 
-                        i.size === size && (!selectedColor || !i.color || i.color === selectedColor)
-                      ) || product.inventory.find(i => i.size === size);
+                      const inv = findInventoryRow(product, size, selectedColor);
 
                       if (inv) {
                         stockLeft = Number(inv.stock || 0);
-                        outOfStock = stockLeft === 0;
+                        outOfStock = stockLeft <= 0;
                         const threshold = Math.min(product.lowStockThreshold ?? 5, 5);
                         lowStock = stockLeft > 0 && stockLeft <= threshold;
                       } else {
@@ -647,9 +646,9 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
               {/* Selected variant low stock urgency banner */}
               {(() => {
                 if (!isInventoryTracked || !product.inventory) return null;
-                const currentInv = product.inventory.find(i => 
-                  (!selectedSize || i.size === selectedSize) && (!selectedColor || !i.color || i.color === selectedColor)
-                ) || product.inventory.find(i => (!selectedSize || i.size === selectedSize));
+                const currentInv = selectedSize
+                  ? findInventoryRow(product, selectedSize, selectedColor)
+                  : product.inventory[0];
                 const currentStock = currentInv ? Number(currentInv.stock || 0) : (product.inventory.length === 1 ? Number(product.inventory[0].stock || 0) : null);
                 const threshold = Math.min(product.lowStockThreshold ?? 5, 5);
                 if (currentStock !== null && currentStock > 0 && currentStock <= threshold) {
@@ -668,8 +667,8 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
                 {(() => {
                   let selectedSizeIsOutOfStock = false;
                   if (!isTotallySoldOut && isInventoryTracked && product.inventory && selectedSize) {
-                    const inv = product.inventory.find(i => i.size === selectedSize && (!i.color || i.color === selectedColor));
-                    if (!inv || inv.stock === 0) selectedSizeIsOutOfStock = true;
+                    const inv = findInventoryRow(product, selectedSize, selectedColor);
+                    if (!inv || Number(inv.stock || 0) <= 0) selectedSizeIsOutOfStock = true;
                   }
 
                   if (isTotallySoldOut || selectedSizeIsOutOfStock) {

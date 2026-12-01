@@ -150,8 +150,8 @@ export const CartDrawer = () => {
                             <button 
                               onClick={() => updateQuantity(item.cartItemId, 1)}
                               disabled={(() => {
-                                const max = maxPurchasableQty(item, item.selectedSize);
-                                const used = qtyOfProductSizeInCart(cart, item.id, item.selectedSize);
+                                const max = maxPurchasableQty(item, item.selectedSize, item.selectedColor);
+                                const used = qtyOfProductSizeInCart(cart, item.id, item.selectedSize, item.selectedColor);
                                 return max !== null && used >= max;
                               })()}
                               className="text-gray-500 hover:text-black px-1 disabled:opacity-30"
