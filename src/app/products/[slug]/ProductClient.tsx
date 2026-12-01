@@ -16,7 +16,7 @@ import { authHeaders } from "@/lib/checkout-client";
 import { trackEvent, trackPageDuration } from "@/lib/track-client";
 import type { ReviewDTO } from "@/lib/reviews";
 import { compressImageForUpload } from "@/lib/image-compress";
-import { findInventoryRow } from "@/lib/cart-stock";
+import { findInventoryRow, isLowStockForSize } from "@/lib/cart-stock";
 
 const getVideoInfo = (url: string) => {
   if (url.includes('instagram.com')) {
@@ -31,15 +31,19 @@ const getVideoInfo = (url: string) => {
 
 function VariantOptionButton({
   label,
+  subLabel,
   selected,
   disabled,
   minWidthClass = "",
+  heightClass = "py-2.5",
   onClick,
 }: {
   label: string;
+  subLabel?: string;
   selected: boolean;
   disabled: boolean;
   minWidthClass?: string;
+  heightClass?: string;
   onClick: () => void;
 }) {
   return (
@@ -47,7 +51,7 @@ function VariantOptionButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`relative px-4 sm:px-5 py-2.5 ${minWidthClass} text-[13px] font-normal tracking-wide transition-colors rounded-none ${
+      className={`relative px-4 sm:px-5 ${heightClass} ${minWidthClass} inline-flex flex-col items-center justify-center text-[13px] font-normal tracking-wide transition-colors rounded-none ${
         disabled
           ? "border border-neutral-200 bg-white text-neutral-300 cursor-not-allowed overflow-hidden"
           : selected
@@ -55,7 +59,13 @@ function VariantOptionButton({
             : "border border-neutral-300 bg-white text-neutral-900 hover:border-black cursor-pointer"
       }`}
     >
-      <span className="relative z-10">{label}</span>
+      <span className="relative z-10 leading-tight">{label}</span>
+      {subLabel && !disabled && (
+        <span className="relative z-10 inline-flex items-center gap-1 mt-1 text-[10px] font-medium text-amber-700 leading-none tracking-normal whitespace-nowrap">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
+          {subLabel}
+        </span>
+      )}
       {disabled && (
         <svg
           viewBox="0 0 100 100"
@@ -487,32 +497,38 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
             {/* Premium Info Card */}
             <div className="border border-gray-200 rounded-[24px] p-5 md:p-7 bg-white flex flex-col gap-5 relative shadow-sm">
               
-              <div className="text-[11px] font-bold text-gray-500 tracking-[2px] uppercase">
-                Highlights
-              </div>
-
-              {/* Badges Row */}
-              <div className="flex gap-3 items-center flex-wrap">
-                {product.tags ? (
-                  product.tags.map(tag => (
-                    <div key={tag} className="bg-[#DFF7E5] text-[#0E7A2E] px-3 py-1.5 rounded-full text-[13px] font-bold flex items-center gap-1.5 border border-[#c4eecf]">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                      {tag}
+              {(() => {
+                const highlightBadges =
+                  product.tags && product.tags.length > 0
+                    ? product.tags
+                    : product.badge
+                      ? [product.badge]
+                      : [];
+                if (highlightBadges.length === 0) return null;
+                return (
+                  <>
+                    <div className="text-[11px] font-bold text-gray-500 tracking-[2px] uppercase">
+                      Highlights
                     </div>
-                  ))
-                ) : product.badge ? (
-                  <div className="bg-[#DFF7E5] text-[#0E7A2E] px-3 py-1.5 rounded-full text-[13px] font-bold flex items-center gap-1.5 border border-[#c4eecf]">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                    {product.badge}
-                  </div>
-                ) : null}
-              </div>
+
+                    {/* Badges Row */}
+                    <div className="flex gap-3 items-center flex-wrap">
+                      {highlightBadges.map((tag) => (
+                        <div key={tag} className="bg-[#DFF7E5] text-[#0E7A2E] px-3 py-1.5 rounded-full text-[13px] font-bold flex items-center gap-1.5 border border-[#c4eecf]">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                          {tag}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* FOMO Social Proof */}
-              {product.boughtLast7Days && product.boughtLast7Days > 0 && (
+              {Number(product.boughtLast7Days || 0) > 0 && (
                 <div className="bg-[#F6F4EB] text-[#333] px-4 py-3 rounded-xl text-[13.5px] font-semibold flex items-center gap-2.5 border border-[#EBE7D9]">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#6B6554]"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                  {product.boughtLast7Days}+ customers bought this in the last 7 days
+                  {Number(product.boughtLast7Days)}+ customers bought this in the last 7 days
                 </div>
               )}
 
@@ -639,30 +655,43 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
 
               
               {/* Size Selector */}
-              <div className="flex flex-col gap-2.5 mt-2">
-                <span className="text-[11px] font-normal text-neutral-900 tracking-[0.22em] uppercase">
-                  Size
-                </span>
-                <div className="flex flex-wrap gap-2.5">
-                  {sizes.map((size) => {
-                    let outOfStock = false;
-                    if (isInventoryTracked && product.inventory) {
-                      const inv = findInventoryRow(product, size, selectedColor);
-                      outOfStock = !inv || Number(inv.stock || 0) <= 0;
-                    }
-                    return (
-                      <VariantOptionButton
-                        key={size}
-                        label={size}
-                        selected={selectedSize === size && !outOfStock}
-                        disabled={outOfStock}
-                        minWidthClass="min-w-[56px]"
-                        onClick={() => setSelectedSize(size)}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
+              {(() => {
+                const sizeEntries = sizes.map((size) => {
+                  if (!isInventoryTracked || !product.inventory) {
+                    return { size, outOfStock: false, low: false, stock: 0 };
+                  }
+                  const inv = findInventoryRow(product, size, selectedColor);
+                  const stock = inv ? Number(inv.stock || 0) : 0;
+                  const outOfStock = stock <= 0;
+                  const lowInfo = outOfStock
+                    ? { low: false, stock: 0 }
+                    : isLowStockForSize(product, size, selectedColor);
+                  return { size, outOfStock, low: lowInfo.low, stock: lowInfo.stock };
+                });
+                const hasAnyLowStockSize = sizeEntries.some((entry) => entry.low);
+
+                return (
+                  <div className="flex flex-col gap-2.5 mt-2">
+                    <span className="text-[11px] font-normal text-neutral-900 tracking-[0.22em] uppercase">
+                      Size
+                    </span>
+                    <div className="flex flex-wrap gap-2.5">
+                      {sizeEntries.map(({ size, outOfStock, low, stock }) => (
+                        <VariantOptionButton
+                          key={size}
+                          label={size}
+                          subLabel={low ? `Only ${stock} left` : undefined}
+                          selected={selectedSize === size && !outOfStock}
+                          disabled={outOfStock}
+                          minWidthClass={hasAnyLowStockSize ? "min-w-[72px]" : "min-w-[56px]"}
+                          heightClass={hasAnyLowStockSize ? "min-h-[52px] py-2" : "py-2.5"}
+                          onClick={() => setSelectedSize(size)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Color Selector */}
               {colors.length > 0 && (
@@ -686,33 +715,6 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
                   </div>
                 </div>
               )}
-
-              {/* Minimalist Low Stock Line */}
-              {(() => {
-                if (!isInventoryTracked || !product.inventory) return null;
-                const currentInv = selectedSize
-                  ? findInventoryRow(product, selectedSize, selectedColor)
-                  : product.inventory[0];
-                const currentStock = currentInv
-                  ? Number(currentInv.stock || 0)
-                  : product.inventory.length === 1
-                    ? Number(product.inventory[0].stock || 0)
-                    : null;
-                const threshold = Math.min(product.lowStockThreshold ?? 5, 5);
-                if (currentStock !== null && currentStock > 0 && currentStock <= threshold) {
-                  return (
-                    <div className="flex items-center gap-2.5 mt-1 text-[13px] font-normal text-amber-700">
-                      <span className="relative flex h-4 w-4 items-center justify-center rounded-full bg-amber-100/80 shrink-0">
-                        <span className="h-2 w-2 rounded-full bg-amber-500" />
-                      </span>
-                      <span>
-                        Low stock - {currentStock} {currentStock === 1 ? "item" : "items"} left
-                      </span>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
 
               {/* Actions */}
               <div ref={mainActionsRef} className="flex flex-col gap-3 mt-4">
