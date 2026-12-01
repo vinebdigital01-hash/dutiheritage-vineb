@@ -21,7 +21,8 @@ type UpdateRow = {
 
 export async function POST(request: Request) {
   try {
-    await requireAuth(request, { admin: true, roles: OPS_WRITE });
+    const authUser = await requireAuth(request, { admin: true, roles: OPS_WRITE });
+    const actor = authUser.email || authUser.uid || "admin";
     const { updates }: { updates: UpdateRow[] } = await request.json();
 
     if (!updates || !Array.isArray(updates)) {
@@ -49,12 +50,20 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const updateData: any = {};
-      if (row.status && ORDER_STATUSES.includes(row.status as any)) {
+      const updateData: {
+        status?: string;
+        paymentStatus?: string;
+        trackingInfo?: { awb?: string | null; courier?: string | null; trackingUrl?: string | null };
+      } = {};
+      if (row.status && (ORDER_STATUSES as readonly string[]).includes(row.status)) {
         updateData.status = row.status;
-        
-        // Auto-update COD payment status when delivered
-        if (row.status === "Delivered" && existingOrder.paymentStatus === "pending") {
+
+        // Auto-update COD and Partial COD payment status when delivered
+        if (
+          row.status === "Delivered" &&
+          (existingOrder.paymentStatus === "pending" ||
+            existingOrder.paymentStatus === "partially_paid")
+        ) {
           updateData.paymentStatus = "paid";
         }
       }
@@ -127,6 +136,29 @@ export async function POST(request: Request) {
             );
           }
 
+          const wasRestoredStatus =
+            prevStatus === "Cancelled" || prevStatus === "Returned";
+          const isNextRestoredStatus =
+            updateData.status === "Cancelled" || updateData.status === "Returned";
+
+          if (isNextRestoredStatus && !wasRestoredStatus && Array.isArray(result.items)) {
+            const { adjustInventory } = await import("@/services/inventory");
+            await adjustInventory(
+              result.items.map((l) => ({
+                productId: l.productId,
+                size: l.size || undefined,
+                color: l.color || "",
+                quantity: l.quantity,
+              })),
+              true,
+              {
+                reason: updateData.status === "Returned" ? "return" : "cancel",
+                orderId: result.orderId,
+                actor,
+              }
+            );
+          }
+
           if (updateData.status === "Cancelled" && prevStatus !== "Cancelled") {
             bulkPromises.push(
               sendOrderCancelled({
@@ -141,9 +173,10 @@ export async function POST(request: Request) {
           errorCount++;
           errors.push(`Order not found: ${row.orderId}`);
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         errorCount++;
-        errors.push(`Error updating ${row.orderId}: ${e.message}`);
+        const msg = e instanceof Error ? e.message : "Unknown error";
+        errors.push(`Error updating ${row.orderId}: ${msg}`);
       }
     }
 

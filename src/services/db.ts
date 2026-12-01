@@ -16,7 +16,7 @@ import { toProduct, toCollection } from "@/lib/mappers";
  * Without it → mock data (local demo / offline).
  */
 
-function useMongo(): boolean {
+function isMongoEnabled(): boolean {
   return Boolean(process.env.MONGODB_URI);
 }
 
@@ -32,7 +32,7 @@ export const db = {
   // --- PRODUCTS ---
 
   async getAllProducts(): Promise<Product[]> {
-    if (!useMongo()) return mockProducts;
+    if (!isMongoEnabled()) return mockProducts;
 
     await ensureDb();
     const docs = await ProductModel.find({ isActive: true })
@@ -42,7 +42,7 @@ export const db = {
   },
 
   async getProductBySlug(slug: string): Promise<Product | undefined> {
-    if (!useMongo()) {
+    if (!isMongoEnabled()) {
       return mockProducts.find((p) => p.slug === slug);
     }
 
@@ -52,7 +52,7 @@ export const db = {
   },
 
   async getProductById(id: string): Promise<Product | undefined> {
-    if (!useMongo()) {
+    if (!isMongoEnabled()) {
       return mockProducts.find((p) => p.id === id);
     }
 
@@ -67,7 +67,7 @@ export const db = {
   async getProductsByCollectionId(collectionId: string): Promise<Product[]> {
     if (collectionId === "all") return this.getAllProducts();
 
-    if (!useMongo()) {
+    if (!isMongoEnabled()) {
       return mockProducts.filter((p) => p.collectionId === collectionId);
     }
 
@@ -84,7 +84,7 @@ export const db = {
   // --- COLLECTIONS ---
 
   async getAllCollections(): Promise<Collection[]> {
-    if (!useMongo()) return mockCollections;
+    if (!isMongoEnabled()) return mockCollections;
 
     await ensureDb();
     const docs = await CollectionModel.find({ isActive: true })
@@ -94,7 +94,7 @@ export const db = {
   },
 
   async getCollectionBySlug(slug: string): Promise<Collection | undefined> {
-    if (!useMongo()) {
+    if (!isMongoEnabled()) {
       return mockCollections.find(
         (c) => c.slug === slug || c.slug.toLowerCase() === slug.toLowerCase()
       );
@@ -113,7 +113,7 @@ export const db = {
   },
 
   async getCollectionById(id: string): Promise<Collection | undefined> {
-    if (!useMongo()) {
+    if (!isMongoEnabled()) {
       return mockCollections.find((c) => c.id === id);
     }
 
@@ -127,7 +127,7 @@ export const db = {
 
   async getRelatedProducts(productId: string, collectionId: string, limit = 5): Promise<Product[]> {
     const cap = Math.min(8, Math.max(1, limit));
-    if (!useMongo()) {
+    if (!isMongoEnabled()) {
       const same = mockProducts.filter((p) => p.collectionId === collectionId && p.id !== productId).slice(0, cap);
       if (same.length >= cap) return same;
       const extra = mockProducts.filter(

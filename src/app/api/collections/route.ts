@@ -4,6 +4,7 @@ import { Collection } from "@/models";
 import { requireAuth } from "@/lib/auth";
 import { CATALOG_WRITE } from "@/lib/rbac";
 import { toCollection } from "@/lib/mappers";
+import { revalidateStorefront } from "@/lib/revalidate";
 import {
   handleApiError,
   jsonOk,
@@ -70,6 +71,8 @@ export async function POST(request: Request) {
       productCount: 0,
       isActive: body.isActive !== false,
     });
+
+    revalidateStorefront({ collectionSlugs: [doc.slug] });
 
     return jsonCreated({ collection: toCollection(doc.toObject()) });
   } catch (error) {

@@ -3,6 +3,7 @@ import { Collection, Product } from "@/models";
 import { requireAuth } from "@/lib/auth";
 import { CATALOG_WRITE } from "@/lib/rbac";
 import { toCollection } from "@/lib/mappers";
+import { revalidateStorefront } from "@/lib/revalidate";
 import {
   handleApiError,
   jsonOk,
@@ -48,6 +49,7 @@ export async function PUT(request: Request, { params }: Params) {
     const existing = await Collection.findById(id);
     if (!existing) return jsonError("Collection not found", 404);
 
+    const prevSlug = existing.slug;
     const body = await request.json();
     if (body.name !== undefined) existing.name = String(body.name).trim();
     if (body.slug !== undefined) {
@@ -58,6 +60,7 @@ export async function PUT(request: Request, { params }: Params) {
     if (body.isActive !== undefined) existing.isActive = Boolean(body.isActive);
 
     await existing.save();
+    revalidateStorefront({ collectionSlugs: [prevSlug, existing.slug] });
     return jsonOk({ collection: toCollection(existing.toObject()) });
   } catch (error) {
     return handleApiError(error);
@@ -94,6 +97,8 @@ export async function DELETE(request: Request, { params }: Params) {
       existing.isActive = false;
       await existing.save();
     }
+
+    revalidateStorefront({ collectionSlugs: [existing.slug] });
 
     return jsonOk({ deleted: true, hard, id });
   } catch (error) {

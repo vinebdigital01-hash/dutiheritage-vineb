@@ -583,21 +583,31 @@ export function ProductForm({ productId }: { productId?: string }) {
             value={form.slug}
             onChange={(e) => set("slug", e.target.value)}
           />
-          <AdminInput
-            label="Price (₹) *"
-            type="number"
-            min={0}
-            required
-            value={form.price}
-            onChange={(e) => set("price", e.target.value)}
-          />
-          <AdminInput
-            label="Sale price (₹)"
-            type="number"
-            min={0}
-            value={form.salePrice}
-            onChange={(e) => set("salePrice", e.target.value)}
-          />
+          <div className="col-span-full grid md:grid-cols-3 gap-5">
+            <AdminInput
+              label="Price (₹) *"
+              type="number"
+              min={0}
+              required
+              value={form.price}
+              onChange={(e) => set("price", e.target.value)}
+            />
+            <AdminInput
+              label="Sale price (₹)"
+              type="number"
+              min={0}
+              value={form.salePrice}
+              onChange={(e) => set("salePrice", e.target.value)}
+            />
+            <AdminInput
+              label="Cost price (₹) — Internal"
+              type="number"
+              min={0}
+              value={form.costPrice}
+              onChange={(e) => set("costPrice", e.target.value)}
+              placeholder="Making / purchase cost"
+            />
+          </div>
           <div className="col-span-full bg-neutral-50 border border-neutral-200/80 rounded-xl p-3.5 -mt-2">
             <label className="flex items-start sm:items-center gap-2.5 text-[13px] font-medium text-gray-800 cursor-pointer">
               <input

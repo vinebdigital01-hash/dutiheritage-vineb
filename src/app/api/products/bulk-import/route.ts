@@ -5,6 +5,7 @@ import { toProduct } from "@/lib/mappers";
 import { connectDB } from "@/lib/mongodb";
 import { refreshCollectionProductCount } from "@/lib/catalog";
 import { logAdminAction } from "@/lib/admin-audit";
+import { revalidateStorefront } from "@/lib/revalidate";
 import {
   handleApiError,
   jsonOk,
@@ -211,6 +212,11 @@ export async function POST(req: Request) {
     await Promise.all(
       [...touchedCollections].map((id) => refreshCollectionProductCount(id))
     );
+
+    const touchedSlugs = [...imported, ...updated].map((item) => item.slug).filter(Boolean);
+    if (touchedSlugs.length > 0) {
+      revalidateStorefront({ productSlugs: touchedSlugs });
+    }
 
     await logAdminAction({
       request: req,

@@ -1,8 +1,9 @@
 import { connectDB } from "@/lib/mongodb";
 import { Review, Product } from "@/models";
 import { requireAuth } from "@/lib/auth";
-import { handleApiError, jsonOk, requireMongo, ApiError } from "@/lib/api";
+import { handleApiError, jsonOk, requireMongo, ApiError, isValidObjectId } from "@/lib/api";
 import { toReview } from "@/lib/reviews";
+import { revalidateStorefront } from "@/lib/revalidate";
 
 export async function POST(request: Request) {
   try {
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
       const numRating = Number(rating);
       if (isNaN(numRating) || numRating < 1 || numRating > 5) continue;
 
-      const reviewData: any = {
+      const reviewData: Record<string, unknown> = {
         productId: String(productId).trim(),
         userId: `MARKETING_BULK_${Date.now()}_${Math.random().toString(36).substring(2)}`,
         userName: String(userName).trim(),
@@ -48,6 +49,17 @@ export async function POST(request: Request) {
 
       const doc = await Review.create(reviewData);
       createdReviews.push(toReview(doc.toObject()));
+    }
+
+    if (createdReviews.length > 0) {
+      const uniqueIds = [...new Set(createdReviews.map((r) => r.productId))].filter(isValidObjectId);
+      if (uniqueIds.length > 0) {
+        const products = await Product.find().where("_id").in(uniqueIds).select("slug").lean();
+        const slugs = products.map((p) => String(p.slug || "")).filter(Boolean);
+        if (slugs.length > 0) {
+          revalidateStorefront({ productSlugs: slugs, includeListing: false });
+        }
+      }
     }
 
     return jsonOk({ 

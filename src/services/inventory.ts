@@ -210,6 +210,7 @@ export async function setAbsoluteStock(
 ) {
   await connectDB();
   let updatedCount = 0;
+  const touchedSlugs: string[] = [];
 
   for (const item of items) {
     const productId = String(item.productId || "").trim();
@@ -261,12 +262,7 @@ export async function setAbsoluteStock(
     );
 
     if (product.slug) {
-      try {
-        const { revalidatePath } = await import("next/cache");
-        revalidatePath(`/products/${product.slug}`);
-      } catch {
-        /* non-Next callers */
-      }
+      touchedSlugs.push(product.slug);
     }
 
     updatedCount += 1;
@@ -274,10 +270,8 @@ export async function setAbsoluteStock(
 
   if (updatedCount > 0) {
     try {
-      const { revalidatePath } = await import("next/cache");
-      revalidatePath("/");
-      revalidatePath("/collections/[slug]", "page");
-      revalidatePath("/collections/all");
+      const { revalidateStorefront } = await import("@/lib/revalidate");
+      revalidateStorefront({ productSlugs: touchedSlugs });
     } catch {
       /* non-Next callers */
     }
@@ -327,6 +321,7 @@ export async function adjustInventory(
   await connectDB();
   const reason = meta?.reason || (increment ? "cancel" : "order");
   const alerts: string[] = [];
+  const touchedSlugs: string[] = [];
 
   for (const item of items) {
     if (!item.productId || !mongoose.Types.ObjectId.isValid(item.productId)) continue;
@@ -392,12 +387,7 @@ export async function adjustInventory(
     await refreshStatus(product._id.toString());
 
     if (product.slug) {
-      try {
-        const { revalidatePath } = await import("next/cache");
-        revalidatePath(`/products/${product.slug}`);
-      } catch {
-        /* non-Next callers */
-      }
+      touchedSlugs.push(product.slug);
     }
 
     if (!increment && product.trackInventory) {
@@ -407,6 +397,15 @@ export async function adjustInventory(
           `- ${product.name} (Size: ${size}${color ? `, ${color}` : ""}) — Only ${stockAfter} left`
         );
       }
+    }
+  }
+
+  if (touchedSlugs.length > 0) {
+    try {
+      const { revalidateStorefront } = await import("@/lib/revalidate");
+      revalidateStorefront({ productSlugs: touchedSlugs });
+    } catch {
+      /* non-Next callers */
     }
   }
 

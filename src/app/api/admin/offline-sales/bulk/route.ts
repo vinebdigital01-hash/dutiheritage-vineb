@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { OPS_WRITE } from "@/lib/rbac";
 import { adjustInventory, findInventoryRowServer, computeStockStatus, logStockMovement } from "@/services/inventory";
 import { handleApiError, jsonOk, requireMongo, ApiError } from "@/lib/api";
+import { revalidateStorefront } from "@/lib/revalidate";
 
 type BulkSaleItem = {
   productId: string;
@@ -62,13 +63,15 @@ export async function POST(request: Request) {
           reason: "admin",
           actor: "bulk-csv-offline-sale",
         });
-      } catch (err: any) {
-        errors.push(err.message || "Failed to deduct inventory for sold items");
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Failed to deduct inventory for sold items";
+        errors.push(msg);
       }
     }
 
     // 3. For items with direct newStock override (where quantitySold was not used)
     let overrideCount = 0;
+    const overrideSlugs: string[] = [];
     for (const item of items) {
       const qSold = Number(item.quantitySold) || 0;
       if (item.newStock !== undefined && item.newStock !== null && qSold <= 0) {
@@ -88,6 +91,7 @@ export async function POST(request: Request) {
             }
             product.stockStatus = computeStockStatus(product);
             await product.save();
+            if (product.slug) overrideSlugs.push(product.slug);
 
             await logStockMovement({
               productId: product._id.toString(),
@@ -101,10 +105,15 @@ export async function POST(request: Request) {
             });
             overrideCount++;
           }
-        } catch (e: any) {
-          errors.push(`Product ${item.productId}: ${e.message}`);
+        } catch (e: unknown) {
+          const msg = e instanceof Error ? e.message : "Unknown error";
+          errors.push(`Product ${item.productId}: ${msg}`);
         }
       }
+    }
+
+    if (overrideSlugs.length > 0) {
+      revalidateStorefront({ productSlugs: overrideSlugs });
     }
 
     return jsonOk({

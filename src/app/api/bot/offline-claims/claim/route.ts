@@ -52,6 +52,8 @@ export async function POST(request: Request) {
         : product.salePrice && product.salePrice < product.price
           ? Number(product.salePrice)
           : Number(product.price) || 0;
+    const qty = Math.max(1, Number((claim as { quantity?: number }).quantity) || 1);
+    const lineTotal = unitPrice * qty;
 
     const orderId = generateOrderId();
     const now = new Date();
@@ -76,18 +78,18 @@ export async function POST(request: Request) {
           name: product.name,
           image: product.image || "",
           size: claim.size,
-          color: (claim as any).color || undefined,
-          quantity: (claim as any).quantity || 1,
+          color: (claim as { color?: string }).color || undefined,
+          quantity: qty,
           price: unitPrice,
           salePrice: product.salePrice || undefined,
           hsn: product.hsn || undefined,
           gstRate: product.gstRate || undefined,
         },
       ],
-      subtotal: unitPrice * ((claim as any).quantity || 1),
+      subtotal: lineTotal,
       discount: 0,
       shipping: 0,
-      total: unitPrice * ((claim as any).quantity || 1),
+      total: lineTotal,
       paymentMethod: "prepaid",
       paymentStatus: "paid",
       status: "Delivered",
@@ -111,7 +113,7 @@ export async function POST(request: Request) {
 
     customer.walletBalance = Number(customer.walletBalance || 0) + LOYALTY;
     customer.totalOrders = Number(customer.totalOrders || 0) + 1;
-    customer.totalSpent = Number(customer.totalSpent || 0) + unitPrice;
+    customer.totalSpent = Number(customer.totalSpent || 0) + lineTotal;
     customer.lastPurchase = now;
     customer.phone = phone;
     await customer.save();

@@ -1,18 +1,19 @@
 import { reviewSchema } from "@/lib/validators";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { connectDB } from "@/lib/mongodb";
-import { Review } from "@/models";
-import { requireAuth, isAdminEmail } from "@/lib/auth";
+import { Review, Product } from "@/models";
+import { requireAuth } from "@/lib/auth";
+import { revalidateStorefront } from "@/lib/revalidate";
 import {
   assertCanReview,
   toReview,
 } from "@/lib/reviews";
 import {
   handleApiError,
-  jsonOk,
   jsonCreated,
   requireMongo,
   ApiError,
+  isValidObjectId,
 } from "@/lib/api";
 
 /**
@@ -108,8 +109,8 @@ export async function POST(request: Request) {
       email: authUser.email,
     });
 
-    const isAdmin = isAdminEmail(authUser.email);
-    const reviewData: any = {
+    const isAdmin = Boolean(eligibility.isAdmin);
+    const reviewData: Record<string, unknown> = {
       productId,
       userId: isAdmin && body.isMarketing ? `MARKETING_${Date.now()}_${Math.random().toString(36).substring(2)}` : authUser.uid,
       userName: (isAdmin && body.userName) 
@@ -132,6 +133,13 @@ export async function POST(request: Request) {
     }
 
     const doc = await Review.create(reviewData);
+
+    if (isAdmin && isValidObjectId(productId)) {
+      const prod = await Product.findById(productId).select("slug").lean();
+      if (prod?.slug) {
+        revalidateStorefront({ productSlugs: [prod.slug], includeListing: false });
+      }
+    }
 
     return jsonCreated({
       review: toReview(doc.toObject()),

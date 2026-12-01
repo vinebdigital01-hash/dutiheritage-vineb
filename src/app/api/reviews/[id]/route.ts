@@ -1,7 +1,8 @@
 import { connectDB } from "@/lib/mongodb";
-import { Review } from "@/models";
+import { Review, Product } from "@/models";
 import { requireAuth } from "@/lib/auth";
 import { toReview } from "@/lib/reviews";
+import { revalidateStorefront } from "@/lib/revalidate";
 import {
   handleApiError,
   jsonOk,
@@ -75,7 +76,14 @@ export async function PUT(request: Request, { params }: Params) {
 
     if (!updated) return jsonError("Review not found", 404);
 
-    return jsonOk({ review: toReview(updated as any) });
+    if (review.productId && isValidObjectId(review.productId)) {
+      const prod = await Product.findById(review.productId).select("slug").lean();
+      if (prod?.slug) {
+        revalidateStorefront({ productSlugs: [prod.slug], includeListing: false });
+      }
+    }
+
+    return jsonOk({ review: toReview(updated as Parameters<typeof toReview>[0]) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -91,6 +99,13 @@ export async function DELETE(request: Request, { params }: Params) {
     await connectDB();
     const review = await Review.findByIdAndDelete(id);
     if (!review) return jsonError("Review not found", 404);
+
+    if (review.productId && isValidObjectId(review.productId)) {
+      const prod = await Product.findById(review.productId).select("slug").lean();
+      if (prod?.slug) {
+        revalidateStorefront({ productSlugs: [prod.slug], includeListing: false });
+      }
+    }
 
     return jsonOk({ deleted: true, id });
   } catch (error) {

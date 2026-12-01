@@ -140,6 +140,20 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const getShareMediaUrl = (img?: string, pageUrl?: string) => {
+    if (!img) return "";
+    if (/^https?:\/\//i.test(img)) return img;
+    const cleanPath = img.startsWith("/") ? img : `/${img}`;
+    if (pageUrl) {
+      try {
+        return `${new URL(pageUrl).origin}${cleanPath}`;
+      } catch {
+        // ignore invalid page URL
+      }
+    }
+    return typeof window !== "undefined" ? `${window.location.origin}${cleanPath}` : cleanPath;
+  };
+
   const [currentUrl, setCurrentUrl] = useState("");
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -835,13 +849,14 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
               </a>
               
               <a 
-                href={`https://pinterest.com/pin/create/button/?url=${encodeURIComponent(currentUrl)}&media=${encodeURIComponent(currentUrl ? window.location.origin + product.image : "")}&description=${product.name}`}
+                href={`https://pinterest.com/pin/create/button/?url=${encodeURIComponent(currentUrl)}&media=${encodeURIComponent(currentUrl ? getShareMediaUrl(product.image, currentUrl) : "")}&description=${encodeURIComponent(product.name)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 hover:text-[#E60023] transition-colors"
                 onClick={(e) => {
                   e.preventDefault();
-                  window.open(`https://pinterest.com/pin/create/button/?url=${encodeURIComponent(window.location.href)}&media=${encodeURIComponent(window.location.origin + product.image)}&description=${product.name}`, '_blank');
+                  const mediaUrl = getShareMediaUrl(product.image, window.location.href);
+                  window.open(`https://pinterest.com/pin/create/button/?url=${encodeURIComponent(window.location.href)}&media=${encodeURIComponent(mediaUrl)}&description=${encodeURIComponent(product.name)}`, '_blank');
                 }}
               >
                 <FaPinterestP className="text-[15px]" />
@@ -1120,35 +1135,6 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
           {toastMessage}
         </div>
       )}
-
-      {/* Sticky Mobile Actions Bar */}
-      <div 
-        className={`fixed bottom-0 left-0 w-full bg-white border-t border-[var(--color-border)] p-3 px-4 z-[90] flex gap-3 lg:hidden shadow-[0_-5px_15px_rgba(0,0,0,0.05)] transition-all duration-300 ease-in-out ${
-          isMainActionsVisible ? 'opacity-0 translate-y-full pointer-events-none' : 'opacity-100 translate-y-0'
-        }`}
-      >
-        <button 
-          onClick={handleAddToCart}
-          className="flex-1 py-3.5 border border-[var(--color-text)] text-[12px] font-medium tracking-[1.5px] uppercase active:bg-[var(--color-surface)] transition-colors"
-        >
-          Add to cart
-        </button>
-        <button 
-          onClick={handleBuyNow}
-          disabled={isNavigating}
-          className={`flex-1 py-3.5 text-white text-[12px] font-medium tracking-[1.5px] uppercase transition-opacity flex justify-center items-center gap-2 ${isNavigating ? 'bg-gray-800' : 'bg-[var(--color-accent)] active:bg-opacity-90'}`}
-        >
-          {isNavigating ? (
-            <>
-              <svg className="animate-spin h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-              Wait...
-            </>
-          ) : "Buy it now"}
-        </button>
-      </div>
 
       {/* Full Screen Video Overlay */}
       {activeVideoUrl && (

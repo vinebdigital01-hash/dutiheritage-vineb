@@ -105,7 +105,10 @@ export async function PUT(request: Request, { params }: Params) {
       order.status = body.status as OrderStatus;
       if (reason) order.statusReason = reason;
 
-      if (order.status === "Delivered" && order.paymentStatus === "pending") {
+      if (
+        order.status === "Delivered" &&
+        (order.paymentStatus === "pending" || order.paymentStatus === "partially_paid")
+      ) {
         order.paymentStatus = "paid";
       }
 
@@ -270,18 +273,23 @@ export async function PUT(request: Request, { params }: Params) {
       );
     }
 
+    const wasRestoredStatus =
+      prevStatus === "Cancelled" || prevStatus === "Returned";
+
     if (order.status === "Cancelled" && prevStatus !== "Cancelled") {
-      const { adjustInventory } = await import("@/services/inventory");
-      await adjustInventory(
-        order.items.map((l) => ({
-          productId: l.productId,
-          size: l.size || undefined,
-          color: l.color || "",
-          quantity: l.quantity,
-        })),
-        true,
-        { reason: "cancel", orderId: order.orderId, actor }
-      );
+      if (!wasRestoredStatus) {
+        const { adjustInventory } = await import("@/services/inventory");
+        await adjustInventory(
+          order.items.map((l) => ({
+            productId: l.productId,
+            size: l.size || undefined,
+            color: l.color || "",
+            quantity: l.quantity,
+          })),
+          true,
+          { reason: "cancel", orderId: order.orderId, actor }
+        );
+      }
       notifyPromises.push(
         sendOrderCancelled({
           ...notifyBase,
@@ -309,7 +317,7 @@ export async function PUT(request: Request, { params }: Params) {
       await Promise.allSettled(notifyPromises);
     }
 
-    if (order.status === "Returned" && prevStatus !== "Returned") {
+    if (order.status === "Returned" && !wasRestoredStatus) {
       const { adjustInventory } = await import("@/services/inventory");
       await adjustInventory(
         order.items.map((l) => ({

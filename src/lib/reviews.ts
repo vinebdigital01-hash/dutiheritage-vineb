@@ -1,6 +1,6 @@
 import { connectDB } from "@/lib/mongodb";
 import { Order, Review } from "@/models";
-import { isAdminEmail } from "@/lib/auth";
+import { getStaffRole } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 
 export type ReviewDTO = {
@@ -65,7 +65,8 @@ export async function checkReviewEligibility(input: {
 }> {
   await connectDB();
 
-  if (isAdminEmail(input.email)) {
+  const staffRole = await getStaffRole(input.email);
+  if (staffRole) {
     return { eligible: true, isAdmin: true };
   }
 
