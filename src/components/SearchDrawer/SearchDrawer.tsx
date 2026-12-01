@@ -122,6 +122,7 @@ export const SearchDrawer = () => {
                   <Link
                     href={`/collections/${collection.slug}`}
                     key={collection.id}
+                    prefetch={false}
                     onClick={() => setIsSearchOpen(false)}
                     className="border border-[var(--color-border)] bg-[var(--color-bg)] px-6 py-3 text-[12px] tracking-[1px] uppercase hover:border-[var(--color-text)] transition-colors"
                   >
@@ -141,6 +142,7 @@ export const SearchDrawer = () => {
                 <Link
                   href={`/products/${product.slug}`}
                   key={product.id}
+                  prefetch={false}
                   onClick={() => setIsSearchOpen(false)}
                   className="group flex flex-col items-center text-center"
                 >
@@ -177,6 +179,7 @@ export const SearchDrawer = () => {
             <div className="text-center mt-8">
               <Link
                 href={`/collections/all?q=${encodeURIComponent(searchQuery.trim())}`}
+                prefetch={false}
                 onClick={() => setIsSearchOpen(false)}
                 className="text-[12px] tracking-[2px] uppercase underline underline-offset-4"
               >

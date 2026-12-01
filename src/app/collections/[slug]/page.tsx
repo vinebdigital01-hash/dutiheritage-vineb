@@ -1,6 +1,5 @@
 import React, { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { db } from "@/services/db";
 import { Metadata } from "next";
 import { getBaseUrl } from "@/lib/utils";
 import { schemaAvailability } from "@/lib/cart-stock";
@@ -14,9 +13,7 @@ import { CollectionBrowseClient } from "./CollectionBrowseClient";
 export const revalidate = 86400; // 24 hours
 
 export async function generateStaticParams() {
-  const collections = await db.getAllCollections();
   const slugs = new Set([
-    ...collections.map((c) => c.slug),
     ...SMART_COLLECTION_SLUGS,
     "all",
   ]);

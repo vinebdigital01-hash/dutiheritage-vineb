@@ -60,7 +60,7 @@ export async function PUT(request: Request, { params }: Params) {
     if (body.isActive !== undefined) existing.isActive = Boolean(body.isActive);
 
     await existing.save();
-    revalidateStorefront({ collectionSlugs: [prevSlug, existing.slug] });
+    revalidateStorefront({ collectionSlugs: [prevSlug, existing.slug], includeSitemap: prevSlug !== existing.slug || body.isActive !== undefined });
     return jsonOk({ collection: toCollection(existing.toObject()) });
   } catch (error) {
     return handleApiError(error);
@@ -98,7 +98,7 @@ export async function DELETE(request: Request, { params }: Params) {
       await existing.save();
     }
 
-    revalidateStorefront({ collectionSlugs: [existing.slug] });
+    revalidateStorefront({ collectionSlugs: [existing.slug], includeSitemap: true });
 
     return jsonOk({ deleted: true, hard, id });
   } catch (error) {

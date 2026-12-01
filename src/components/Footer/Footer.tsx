@@ -150,7 +150,7 @@ export const Footer = () => {
           <ul className="flex flex-col space-y-4 text-[var(--color-text-muted)]">
             {POLICY_LINKS.map((link) => (
               <li key={link.href}>
-                <Link href={link.href} className="hover:text-[var(--color-text)] transition-colors">
+                <Link href={link.href} prefetch={false} className="hover:text-[var(--color-text)] transition-colors">
                   {link.label}
                 </Link>
               </li>

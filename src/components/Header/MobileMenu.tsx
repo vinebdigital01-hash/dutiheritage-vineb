@@ -88,6 +88,7 @@ export const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
           </Link>
           <Link
             href="/collections/all"
+            prefetch={false}
             className="px-4 py-3 text-base border-b border-[var(--color-surface)]"
             onClick={onClose}
           >
@@ -95,6 +96,7 @@ export const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
           </Link>
           <Link
             href="/track"
+            prefetch={false}
             className="px-4 py-3 text-base border-b border-[var(--color-surface)]"
             onClick={onClose}
           >
@@ -104,6 +106,7 @@ export const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
             <Link
               key={`${link.label}-${link.slug}`}
               href={navHref(link.slug)}
+              prefetch={false}
               className="px-4 py-3 text-base border-b border-[var(--color-surface)]"
               onClick={onClose}
             >

@@ -2,7 +2,7 @@ import { MetadataRoute } from "next";
 import { db } from "@/services/db";
 import { getBaseUrl } from "@/lib/utils";
 
-export const revalidate = 0;
+export const revalidate = 3600; // Cache sitemap for 1 hour (revalidated on-demand on catalog writes)
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = getBaseUrl();

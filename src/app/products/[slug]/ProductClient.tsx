@@ -983,14 +983,14 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
              <h2 className="text-[14px] tracking-[2px] uppercase mb-12">Recently Viewed</h2>
              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-16 justify-center">
                 {recentlyViewed.filter(p => p.id !== product.id).slice(0, 6).map(p => (
-                  <Link href={`/products/${p.slug}`} key={p.id} className="flex flex-col text-center hover:opacity-80 transition-opacity">
+                  <Link href={`/products/${p.slug}`} key={p.id} prefetch={false} className="flex flex-col text-center hover:opacity-80 transition-opacity">
                     <Image src={p.image} alt={p.name} width={200} height={266} className="w-full aspect-[3/4] object-cover mb-4" />
                     <span className="text-[12px] tracking-[1px] uppercase">{p.name}</span>
                   </Link>
                 ))}
              </div>
              
-             <Link href="/collections/new-arrivals" className="inline-flex items-center gap-2 bg-[var(--color-accent)] text-white px-8 py-4 text-[12px] tracking-[2px] uppercase hover:bg-opacity-90">
+             <Link href="/collections/new-arrivals" prefetch={false} className="inline-flex items-center gap-2 bg-[var(--color-accent)] text-white px-8 py-4 text-[12px] tracking-[2px] uppercase hover:bg-opacity-90">
                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
                Back to New Arrivals
              </Link>

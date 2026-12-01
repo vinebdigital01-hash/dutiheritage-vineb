@@ -37,6 +37,7 @@ export const ProductCard = ({ product, index = 0, priority = false }: ProductCar
   return (
     <Link 
       href={`/products/${product.slug}`} 
+      prefetch={false}
       className={`group flex flex-col h-full ${
         priority ? "" : "animate-fade-in-up opacity-0"
       }`}

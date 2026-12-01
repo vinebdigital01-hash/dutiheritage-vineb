@@ -90,6 +90,22 @@ export function computeStockStatus(
   return "in_stock";
 }
 
+/** Cache key reflecting what ProductCard displays (`in_stock`, `low:N`, or `out_of_stock`). */
+export function cardListingBadgeKey(product: {
+  trackInventory?: boolean;
+  inventory?: InventoryRow[] | null;
+  lowStockThreshold?: number;
+}): string {
+  const rows = product.inventory || [];
+  const tracking = Boolean(product.trackInventory) || rows.length > 0;
+  if (!tracking) return "in_stock";
+  const total = rows.reduce((s, r) => s + Number(r.stock || 0), 0);
+  if (total <= 0) return "out_of_stock";
+  const cap = Math.min(product.lowStockThreshold ?? 5, 5);
+  if (total <= cap) return `low:${total}`;
+  return "in_stock";
+}
+
 export function assertLineInStock(
   product: {
     name?: string;
@@ -211,6 +227,7 @@ export async function setAbsoluteStock(
   await connectDB();
   let updatedCount = 0;
   const touchedSlugs: string[] = [];
+  const listingCollectionIds: string[] = [];
 
   for (const item of items) {
     const productId = String(item.productId || "").trim();
@@ -221,6 +238,7 @@ export async function setAbsoluteStock(
     const product = await Product.findById(productId);
     if (!product) continue;
 
+    const prevBadgeKey = cardListingBadgeKey(product);
     const prev = (product.inventory || []).map((r) => ({
       size: r.size,
       color: r.color,
@@ -264,14 +282,20 @@ export async function setAbsoluteStock(
     if (product.slug) {
       touchedSlugs.push(product.slug);
     }
+    if (cardListingBadgeKey(product) !== prevBadgeKey && product.collectionId) {
+      listingCollectionIds.push(String(product.collectionId));
+    }
 
     updatedCount += 1;
   }
 
   if (updatedCount > 0) {
     try {
-      const { revalidateStorefront } = await import("@/lib/revalidate");
-      revalidateStorefront({ productSlugs: touchedSlugs });
+      const { revalidateForCollectionIds } = await import("@/lib/revalidate");
+      await revalidateForCollectionIds(listingCollectionIds, {
+        productSlugs: touchedSlugs,
+        includeListing: listingCollectionIds.length > 0,
+      });
     } catch {
       /* non-Next callers */
     }
@@ -322,6 +346,7 @@ export async function adjustInventory(
   const reason = meta?.reason || (increment ? "cancel" : "order");
   const alerts: string[] = [];
   const touchedSlugs: string[] = [];
+  const listingCollectionIds: string[] = [];
 
   for (const item of items) {
     if (!item.productId || !mongoose.Types.ObjectId.isValid(item.productId)) continue;
@@ -330,6 +355,8 @@ export async function adjustInventory(
 
     const product = await Product.findById(item.productId);
     if (!product || !enforcesInventory(product)) continue;
+
+    const prevBadgeKey = cardListingBadgeKey(product);
 
     const color = normColor(item.color);
     const size = resolveInventorySize(product, item.size, color);
@@ -389,6 +416,9 @@ export async function adjustInventory(
     if (product.slug) {
       touchedSlugs.push(product.slug);
     }
+    if (cardListingBadgeKey(product) !== prevBadgeKey && product.collectionId) {
+      listingCollectionIds.push(String(product.collectionId));
+    }
 
     if (!increment && product.trackInventory) {
       const threshold = product.lowStockThreshold || 5;
@@ -400,10 +430,13 @@ export async function adjustInventory(
     }
   }
 
-  if (touchedSlugs.length > 0) {
+  if (touchedSlugs.length > 0 || listingCollectionIds.length > 0) {
     try {
-      const { revalidateStorefront } = await import("@/lib/revalidate");
-      revalidateStorefront({ productSlugs: touchedSlugs });
+      const { revalidateForCollectionIds } = await import("@/lib/revalidate");
+      await revalidateForCollectionIds(listingCollectionIds, {
+        productSlugs: touchedSlugs,
+        includeListing: listingCollectionIds.length > 0,
+      });
     } catch {
       /* non-Next callers */
     }

@@ -27,6 +27,7 @@ export const CollectionSection = ({ collection, products, gridClass = "grid-4", 
           </h2>
           <Link 
             href={`/collections/${collection.slug}`} 
+            prefetch={false}
             className="text-[11px] tracking-[2px] uppercase border border-[var(--color-border)] py-2 px-6 transition-all duration-200 hover:bg-[var(--color-text)] hover:text-[var(--color-bg)]"
           >
             VIEW ALL
@@ -44,6 +45,7 @@ export const CollectionSection = ({ collection, products, gridClass = "grid-4", 
           <div className="min-w-[45vw] sm:min-w-[30vw] md:hidden snap-start flex items-center justify-center">
             <Link 
               href={`/collections/${collection.slug}`} 
+              prefetch={false}
               className="w-full aspect-[3/4] flex flex-col items-center justify-center border border-[var(--color-border)] p-4 text-center hover:border-black transition-colors"
             >
               <span className="text-[13px] tracking-[1px]">View all <br/>{collection.productCount || products.length} products</span>

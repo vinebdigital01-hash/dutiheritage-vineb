@@ -76,6 +76,7 @@ export const Header = () => {
                       <Link
                         key={`${link.label}-${link.slug}`}
                         href={navHref(link.slug)}
+                        prefetch={false}
                         className="text-[14px] tracking-wide uppercase hover:opacity-70 transition-opacity"
                       >
                         {link.label}
@@ -114,6 +115,7 @@ export const Header = () => {
                       <Link
                         key={`${link.label}-${link.slug}`}
                         href={navHref(link.slug)}
+                        prefetch={false}
                         className="text-[14px] tracking-wide uppercase hover:opacity-70 transition-opacity"
                       >
                         {link.label}

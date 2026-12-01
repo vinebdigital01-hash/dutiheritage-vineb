@@ -11,7 +11,7 @@ export const revalidate = 86400; // 24 hours
 
 export async function generateStaticParams() {
   const products = await db.getAllProducts();
-  return products.slice(0, 50).map((product) => ({
+  return products.slice(0, 8).map((product) => ({
     slug: product.slug,
   }));
 }

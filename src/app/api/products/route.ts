@@ -1,4 +1,4 @@
-import { revalidatePath } from "next/cache";
+import { revalidateForCollectionIds } from "@/lib/revalidate";
 import { db } from "@/services/db";
 import { Coupon } from "@/models/Coupon";
 import { connectDB } from "@/lib/mongodb";
@@ -183,10 +183,11 @@ export async function POST(request: Request) {
     });
 
     await refreshCollectionProductCount(collectionId);
-    revalidatePath("/");
-    revalidatePath(`/products/${doc.slug}`);
-    revalidatePath("/collections/[slug]", "page");
-    revalidatePath("/collections/all");
+    await revalidateForCollectionIds([collectionId], {
+      productSlugs: [doc.slug],
+      includeSmart: true,
+      includeSitemap: true,
+    });
     await logAdminAction({
       request,
       actor: authUser,

@@ -1,4 +1,4 @@
-import { revalidatePath } from "next/cache";
+import { revalidateForCollectionIds } from "@/lib/revalidate";
 import { connectDB } from "@/lib/mongodb";
 import { Product, Coupon } from "@/models";
 import { requireAuth } from "@/lib/auth";
@@ -61,6 +61,7 @@ export async function PUT(request: Request, { params }: Params) {
 
     const body = await request.json();
     const prevCollectionId = existing.collectionId;
+    const prevSlug = existing.slug;
 
     if (body.name !== undefined) existing.name = String(body.name).trim();
     if (body.slug !== undefined) {
@@ -176,10 +177,14 @@ export async function PUT(request: Request, { params }: Params) {
     if (body.inventory === undefined) {
       await existing.save();
     }
-    revalidatePath(`/products/${existing.slug}`);
-    revalidatePath(`/`);
-    revalidatePath("/collections/[slug]", "page");
-    revalidatePath("/collections/all");
+    await revalidateForCollectionIds(
+      [String(prevCollectionId), String(existing.collectionId)],
+      {
+        productSlugs: [prevSlug, existing.slug],
+        includeSmart: true,
+        includeSitemap: prevSlug !== existing.slug || body.isActive !== undefined,
+      }
+    );
 
     await refreshCollectionProductCount(String(existing.collectionId));
     if (prevCollectionId !== existing.collectionId) {
@@ -222,8 +227,11 @@ export async function DELETE(request: Request, { params }: Params) {
     }
 
     await refreshCollectionProductCount(collectionId);
-    revalidatePath("/");
-    revalidatePath("/collections/all");
+    await revalidateForCollectionIds([collectionId], {
+      productSlugs: [existing.slug],
+      includeSmart: true,
+      includeSitemap: true,
+    });
     await logAdminAction({
       request,
       actor: authUser,

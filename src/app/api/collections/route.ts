@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       isActive: body.isActive !== false,
     });
 
-    revalidateStorefront({ collectionSlugs: [doc.slug] });
+    revalidateStorefront({ collectionSlugs: [doc.slug], includeSitemap: true });
 
     return jsonCreated({ collection: toCollection(doc.toObject()) });
   } catch (error) {

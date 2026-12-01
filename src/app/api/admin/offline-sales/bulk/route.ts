@@ -2,9 +2,9 @@ import { connectDB } from "@/lib/mongodb";
 import { Product } from "@/models";
 import { requireAuth } from "@/lib/auth";
 import { OPS_WRITE } from "@/lib/rbac";
-import { adjustInventory, findInventoryRowServer, computeStockStatus, logStockMovement } from "@/services/inventory";
+import { adjustInventory, findInventoryRowServer, computeStockStatus, logStockMovement, cardListingBadgeKey } from "@/services/inventory";
 import { handleApiError, jsonOk, requireMongo, ApiError } from "@/lib/api";
-import { revalidateStorefront } from "@/lib/revalidate";
+import { revalidateForCollectionIds } from "@/lib/revalidate";
 
 type BulkSaleItem = {
   productId: string;
@@ -72,6 +72,7 @@ export async function POST(request: Request) {
     // 3. For items with direct newStock override (where quantitySold was not used)
     let overrideCount = 0;
     const overrideSlugs: string[] = [];
+    const overrideCollectionIds: string[] = [];
     for (const item of items) {
       const qSold = Number(item.quantitySold) || 0;
       if (item.newStock !== undefined && item.newStock !== null && qSold <= 0) {
@@ -79,6 +80,7 @@ export async function POST(request: Request) {
         try {
           const product = await Product.findById(item.productId);
           if (product) {
+            const prevBadgeKey = cardListingBadgeKey(product);
             const size = item.size ? String(item.size).trim() : "";
             const color = item.color ? String(item.color).trim() : "";
             const row = findInventoryRowServer(product, size, color);
@@ -92,6 +94,9 @@ export async function POST(request: Request) {
             product.stockStatus = computeStockStatus(product);
             await product.save();
             if (product.slug) overrideSlugs.push(product.slug);
+            if (cardListingBadgeKey(product) !== prevBadgeKey && product.collectionId) {
+              overrideCollectionIds.push(String(product.collectionId));
+            }
 
             await logStockMovement({
               productId: product._id.toString(),
@@ -112,8 +117,11 @@ export async function POST(request: Request) {
       }
     }
 
-    if (overrideSlugs.length > 0) {
-      revalidateStorefront({ productSlugs: overrideSlugs });
+    if (overrideSlugs.length > 0 || overrideCollectionIds.length > 0) {
+      await revalidateForCollectionIds(overrideCollectionIds, {
+        productSlugs: overrideSlugs,
+        includeListing: overrideCollectionIds.length > 0,
+      });
     }
 
     return jsonOk({
