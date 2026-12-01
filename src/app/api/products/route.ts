@@ -29,10 +29,11 @@ export async function GET(request: Request) {
     const collectionId = searchParams.get("collectionId");
     const includeAll = searchParams.get("all") === "1";
     
-    // Pagination params
+    // Pagination params (only apply limit when explicitly requested; otherwise return all)
+    const hasLimit = searchParams.has("limit") || searchParams.has("page");
     const page = Math.max(1, Number(searchParams.get("page") || "1"));
     const limitParam = Number(searchParams.get("limit"));
-    const limit = limitParam > 0 ? Math.min(limitParam, 100) : 20;
+    const limit = limitParam > 0 ? Math.min(limitParam, 1000) : hasLimit ? 50 : 0;
 
     requireMongo();
     await connectDB();
@@ -43,13 +44,16 @@ export async function GET(request: Request) {
       if (collectionId) filter.collectionId = collectionId;
       if (slug) filter.slug = slug;
       
-      const skip = (page - 1) * limit;
+      const skip = limit > 0 ? (page - 1) * limit : 0;
+      const query = Product.find(filter).sort({ createdAt: -1 });
+      if (limit > 0) query.skip(skip).limit(limit);
       const [docs, total] = await Promise.all([
-        Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+        query.lean(),
         Product.countDocuments(filter)
       ]);
       const products = docs.map((d) => toProduct(d));
-      return new Response(JSON.stringify({ products, count: products.length, total, page, totalPages: Math.ceil(total / limit) }), { status: 200, headers: { "Content-Type": "application/json" } });
+      const totalPages = limit > 0 ? Math.ceil(total / limit) : 1;
+      return new Response(JSON.stringify({ products, count: products.length, total, page, totalPages }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
 
     if (slug) {
@@ -67,19 +71,22 @@ export async function GET(request: Request) {
     const filter: Record<string, unknown> = { isActive: true };
     if (collectionId) filter.collectionId = collectionId;
     
-    const skip = (page - 1) * limit;
+    const skip = limit > 0 ? (page - 1) * limit : 0;
+    const query = Product.find(filter).sort({ createdAt: -1 });
+    if (limit > 0) query.skip(skip).limit(limit);
     const [docs, total] = await Promise.all([
-      Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      query.lean(),
       Product.countDocuments(filter)
     ]);
     const products = docs.map((d) => toProduct(d));
+    const totalPages = limit > 0 ? Math.ceil(total / limit) : 1;
 
     return new Response(JSON.stringify({
       products,
       count: products.length,
       total,
       page,
-      totalPages: Math.ceil(total / limit),
+      totalPages,
     }), {
       status: 200,
       headers: {

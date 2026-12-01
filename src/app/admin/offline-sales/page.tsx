@@ -95,7 +95,7 @@ export default function OfflineSalesPage() {
     try {
       setLoading(true);
       const data = await adminFetch<{ products: ProductOpt[] }>(
-        "/api/products?all=1&limit=100"
+        "/api/products?all=1"
       );
       setProducts(data.products || []);
       if (data.products?.[0] && !selectedProductId) {

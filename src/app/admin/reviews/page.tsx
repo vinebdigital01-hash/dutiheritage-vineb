@@ -175,7 +175,7 @@ export default function AdminReviewsPage() {
     setIsModalOpen(true);
     if (products.length === 0) {
       try {
-        const data = await adminFetch<{ products: { id: string; name: string }[] }>("/api/products");
+        const data = await adminFetch<{ products: { id: string; name: string }[] }>("/api/products?all=1");
         setProducts(data.products || []);
         if (data.products?.length > 0) {
           setForm(prev => ({ ...prev, productId: data.products[0].id }));
@@ -221,7 +221,7 @@ export default function AdminReviewsPage() {
 
   const downloadTemplate = async () => {
     try {
-      const data = await adminFetch<{ products: { id: string; name: string }[] }>("/api/products");
+      const data = await adminFetch<{ products: { id: string; name: string }[] }>("/api/products?all=1");
       const templateData = data.products.map(p => ({
         productId: p.id,
         productName: p.name,
