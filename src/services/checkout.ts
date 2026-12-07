@@ -142,12 +142,18 @@ export function isCodAvailableForPin(
   if (settings.codMode === "CITY_LIST") {
     if (!city) return false;
     const normalized = city.trim().toLowerCase();
-    return settings.codCities.some((c) => c.trim().toLowerCase() === normalized);
+    return settings.codCities.some((c) => {
+      const target = c.trim().toLowerCase();
+      return target && (target === normalized || normalized.includes(target) || target.includes(normalized));
+    });
   }
 
   // PINCODE_LIST: exact match OR prefix match
-  if (settings.codPincodes.includes(pin)) return true;
-  if (settings.codPrefixes.some((p) => pin.startsWith(p))) return true;
+  if (settings.codPincodes.some((p) => p.trim() === pin)) return true;
+  if (settings.codPrefixes.some((p) => {
+    const prefix = p.trim();
+    return prefix.length > 0 && pin.startsWith(prefix);
+  })) return true;
   return false;
 }
 
@@ -333,6 +339,9 @@ export async function inspectCartLines(
       salePrice: product.salePrice ?? null,
       hsn: (product as { hsn?: string }).hsn || "6104",
       gstRate: Number((product as { gstRate?: number }).gstRate ?? 5),
+      codAvailable: product.codAvailable !== false,
+      isPartialCOD: Boolean(product.isPartialCOD),
+      partialCODAdvance: Number(product.partialCODAdvance || 0),
     });
   }
 

@@ -130,6 +130,18 @@ export default function CheckoutPage() {
   const [codAvailable, setCodAvailable] = useState<boolean | null>(null);
   const [codChecking, setCodChecking] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [liveProductMap, setLiveProductMap] = useState<
+    Record<
+      string,
+      {
+        price: number;
+        salePrice: number | null;
+        codAvailable: boolean;
+        isPartialCOD: boolean;
+        partialCODAdvance: number;
+      }
+    >
+  >({});
   const [razorpayEnabled, setRazorpayEnabled] = useState(false);
   const [prepaidEnabled, setPrepaidEnabled] = useState(true);
   const [checkoutTimerEnabled, setCheckoutTimerEnabled] = useState(true);
@@ -251,29 +263,7 @@ export default function CheckoutPage() {
   useEffect(() => {
     getCatalogProducts().then(setCatalog).catch(() => setCatalog([]));
 
-    if (cart.length > 0) {
-      fetch("/api/checkout/verify-cart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: cart.map((item) => ({
-            productId: item.id,
-            size: item.selectedSize,
-            color: item.selectedColor || item.colors?.[0] || undefined,
-            quantity: item.quantity,
-          })),
-        }),
-      })
-        .then((r) => r.json())
-        .then((data) => {
-          if (data && !data.valid) {
-            setCheckoutError(data.error || "Some items in your cart are no longer available. Please clear your cart and try again.");
-          }
-        })
-        .catch(() => {});
-    }
-
-    fetch("/api/checkout/config?t=" + Date.now())
+    fetch("/api/checkout/config?t=" + Date.now(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data) return;
@@ -473,8 +463,92 @@ export default function CheckoutPage() {
     }
   }, [formData.pinCode]);
 
+  const cartVerifyKey = cart
+    .map((item) => `${item.id}:${item.selectedSize}:${item.selectedColor || ""}:${item.quantity}`)
+    .join("|");
+
+  // Always sync live product prices & COD/Partial-COD flags from MongoDB
+  useEffect(() => {
+    if (cart.length === 0) {
+      setLiveProductMap({});
+      setCheckoutError(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/checkout/verify-cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        items: cart.map((item) => ({
+          productId: item.id,
+          size: item.selectedSize,
+          color: item.selectedColor || item.colors?.[0] || undefined,
+          quantity: item.quantity,
+        })),
+      }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (Array.isArray(data.lines)) {
+          const nextMap: Record<
+            string,
+            {
+              price: number;
+              salePrice: number | null;
+              codAvailable: boolean;
+              isPartialCOD: boolean;
+              partialCODAdvance: number;
+            }
+          > = {};
+          for (const line of data.lines) {
+            if (!line?.productId) continue;
+            nextMap[line.productId] = {
+              price: Number(line.price) || 0,
+              salePrice: line.salePrice != null ? Number(line.salePrice) : null,
+              codAvailable: line.codAvailable !== false,
+              isPartialCOD: Boolean(line.isPartialCOD),
+              partialCODAdvance: Number(line.partialCODAdvance || 0),
+            };
+          }
+          setLiveProductMap(nextMap);
+        }
+        if (!data.valid) {
+          setCheckoutError(
+            data.error ||
+              "Some items in your cart are no longer available. Please clear your cart and try again."
+          );
+        } else {
+          setCheckoutError(null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartVerifyKey]);
+
+  const effectiveCart = React.useMemo(
+    () =>
+      cart.map((item) => {
+        const live = liveProductMap[item.id];
+        if (!live) return item;
+        return {
+          ...item,
+          price: live.price,
+          salePrice: live.salePrice ?? undefined,
+          codAvailable: live.codAvailable,
+          isPartialCOD: live.isPartialCOD,
+          partialCODAdvance: live.partialCODAdvance,
+        };
+      }),
+    [cart, liveProductMap]
+  );
+
   // ---- PRICING CALCULATIONS (from live settings & state-specific shipping rules) ----
-  const subtotal = cart.reduce((total, item) => total + ((item.salePrice || item.price) * item.quantity), 0);
+  const subtotal = effectiveCart.reduce((total, item) => total + ((item.salePrice || item.price) * item.quantity), 0);
   
   const shippingInfo = getShippingForLocation(
     subtotal,
@@ -521,15 +595,15 @@ export default function CheckoutPage() {
 
   
   const isPinCodAvailable = codAvailable !== false;
-  const productsAllowFullCod = cart.length > 0 && cart.every(item => item.codAvailable !== false);
+  const productsAllowFullCod = effectiveCart.length > 0 && effectiveCart.every(item => item.codAvailable !== false);
   const isFinalFullCodAvailable = isPinCodAvailable && productsAllowFullCod;
 
   const productsAllowPartialCod =
-    cart.length > 0 &&
-    cart.every(item => item.codAvailable !== false || item.isPartialCOD === true);
+    effectiveCart.length > 0 &&
+    effectiveCart.every(item => item.codAvailable !== false || item.isPartialCOD === true);
   const isFinalPartialCodAvailable = isPinCodAvailable && productsAllowPartialCod;
 
-  const productAdvanceAmount = cart.reduce(
+  const productAdvanceAmount = effectiveCart.reduce(
     (sum, item) => sum + (item.isPartialCOD ? (item.partialCODAdvance || 0) * item.quantity : 0),
     0
   );
@@ -938,7 +1012,7 @@ export default function CheckoutPage() {
 
       {/* Cart Items */}
       <div className="flex flex-col gap-4 mb-6">
-        {cart.map((item) => (
+        {effectiveCart.map((item) => (
           <div key={item.cartItemId} className="flex gap-4 items-center">
             <div className="relative w-16 h-16 rounded border border-[var(--color-border)] bg-white shrink-0 shadow-sm">
               {isCloudinary(item.image) ? (

@@ -169,6 +169,7 @@ export function CodSettingsForm({ embedded = false }: { embedded?: boolean }) {
           },
           codPrefixes: split(form.codPrefixes),
           codPincodes: split(form.codPincodes),
+          codCities: split(form.codCities),
           stateShippingRates: ratesToSave,
         }),
       });
