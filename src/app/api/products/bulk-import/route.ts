@@ -6,6 +6,7 @@ import { connectDB } from "@/lib/mongodb";
 import { refreshCollectionProductCount } from "@/lib/catalog";
 import { logAdminAction } from "@/lib/admin-audit";
 import { revalidateForCollectionIds } from "@/lib/revalidate";
+import { computeStockStatus } from "@/services/inventory";
 import {
   handleApiError,
   jsonOk,
@@ -141,6 +142,8 @@ export async function POST(req: Request) {
         }
         const saleRaw = cell(p, "salePrice", "sale_price").replace(/[^\d.]/g, "");
         const salePrice = saleRaw ? Number(saleRaw) : null;
+        const costRaw = cell(p, "costPrice", "cost_price").replace(/[^\d.]/g, "");
+        const costPrice = costRaw ? Math.max(0, Number(costRaw) || 0) : 0;
 
         const stockRaw = cell(p, "stock").replace(/[^\d.]/g, "");
         const hasStock = stockRaw !== "";
@@ -161,6 +164,7 @@ export async function POST(req: Request) {
           slug: newSlug,
           price,
           salePrice: salePrice != null && Number.isFinite(salePrice) ? salePrice : null,
+          costPrice,
           description: cell(p, "description"),
           collectionId,
           image: mainImage,
@@ -192,14 +196,16 @@ export async function POST(req: Request) {
             existing.set("inventory", inventory);
             existing.trackInventory = true;
           }
+          existing.stockStatus = computeStockStatus(existing);
           await existing.save();
           updated.push(toProduct(existing.toObject() as never));
         } else {
+          const track = hasStock || sizeList.length > 0;
           const doc = await ProductModel.create({
             ...payload,
             inventory,
-            trackInventory: hasStock || sizeList.length > 0,
-            stockStatus: hasStock && stockVal <= 0 ? "out_of_stock" : "in_stock",
+            trackInventory: track,
+            stockStatus: computeStockStatus({ inventory }),
           });
           imported.push(toProduct(doc.toObject() as never));
         }

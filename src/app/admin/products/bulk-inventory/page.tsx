@@ -83,7 +83,7 @@ export default function BulkInventoryPage() {
         <div className="space-y-4">
           <h3 className="text-sm font-bold tracking-[1px] uppercase">Step 2: Upload updated stock</h3>
           <p className="text-[13px] text-neutral-500">
-            Upload .xlsx or .csv. Do not change the productId or size columns.
+            Upload .xlsx or .csv. Do not change the productId, size, or color columns.
           </p>
 
           <div className="border-2 border-dashed border-neutral-200 rounded-xl p-8 text-center bg-neutral-50">

@@ -60,13 +60,17 @@ export async function POST(request: Request) {
       throw new ApiError("Invalid payload. Expected { items: [...] }");
     }
 
-    const updatedCount = await setAbsoluteStock(
-      items.map((item: { productId?: string; size?: string; color?: string; stock?: string | number }) => ({
+    const validItems = items
+      .filter((item: { stock?: string | number }) => item.stock !== "" && item.stock !== null && item.stock !== undefined)
+      .map((item: { productId?: string; size?: string; color?: string; stock?: string | number }) => ({
         productId: String(item.productId || ""),
         size: item.size ? String(item.size) : undefined,
         color: item.color ? String(item.color) : undefined,
         stock: Number(item.stock),
-      })),
+      }));
+
+    const updatedCount = await setAbsoluteStock(
+      validItems,
       { reason: "csv", actor: authUser.email || authUser.name || "admin" }
     );
 
