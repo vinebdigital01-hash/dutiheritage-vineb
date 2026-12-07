@@ -163,7 +163,7 @@ export const Footer = () => {
         <p>{copyright}</p>
         <p>
           Technical infrastructure by{" "}
-          <a href="https://vineb.digital" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--color-text)] transition-colors underline underline-offset-2">
+          <a href="https://vinebdigital.com" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--color-text)] transition-colors underline underline-offset-2">
             Vine B Digital
           </a>
         </p>
