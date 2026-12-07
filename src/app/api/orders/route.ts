@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Order, ReturnRequest, ORDER_STATUSES, Customer } from "@/models";
-import { verifyIdToken, AuthError, getStaffRole } from "@/lib/auth";
+import { verifyIdToken, AuthError, getStaffRole, requireAuth } from "@/lib/auth";
+import { OPS_WRITE } from "@/lib/rbac";
 import { toOrder } from "@/lib/mappers";
 import {
   handleApiError,
@@ -136,6 +137,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     requireMongo();
+    await requireAuth(request, { admin: true, roles: OPS_WRITE });
     await connectDB();
 
     let firebaseUid: string | undefined;
