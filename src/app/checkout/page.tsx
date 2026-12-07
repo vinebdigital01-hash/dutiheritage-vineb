@@ -255,7 +255,14 @@ export default function CheckoutPage() {
       fetch("/api/checkout/verify-cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: cart.map(item => ({ productId: item.id, size: item.selectedSize, quantity: item.quantity })) }),
+        body: JSON.stringify({
+          items: cart.map((item) => ({
+            productId: item.id,
+            size: item.selectedSize,
+            color: item.selectedColor || item.colors?.[0] || undefined,
+            quantity: item.quantity,
+          })),
+        }),
       })
         .then((r) => r.json())
         .then((data) => {
@@ -353,6 +360,7 @@ export default function CheckoutPage() {
         items: cart.map((item) => ({
           productId: item.id,
           size: item.selectedSize,
+          color: item.selectedColor || undefined,
           quantity: item.quantity,
           price: item.salePrice || item.price,
           name: item.name,
@@ -752,7 +760,7 @@ export default function CheckoutPage() {
         productId: item.id,
         quantity: item.quantity,
         size: item.selectedSize,
-        color: item.colors?.[0],
+        color: item.selectedColor || item.colors?.[0],
       }));
 
       let razorpay:
@@ -941,7 +949,10 @@ export default function CheckoutPage() {
             </div>
             <div className="flex flex-col flex-1">
               <span className="text-[14px] font-medium leading-tight">{item.name}</span>
-              <span className="text-[12px] text-[var(--color-text-muted)]">{item.selectedSize}</span>
+              <span className="text-[12px] text-[var(--color-text-muted)]">
+                Size: {item.selectedSize}
+                {item.selectedColor ? ` · Color: ${item.selectedColor}` : ""}
+              </span>
               <div className="flex items-center gap-3 mt-1.5">
                 <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded px-1.5 py-0.5">
                   <button onClick={() => updateQuantity(item.cartItemId, -1)} disabled={item.quantity <= 1} className="text-[10px] text-gray-500 hover:text-black disabled:opacity-30 px-1">-</button>

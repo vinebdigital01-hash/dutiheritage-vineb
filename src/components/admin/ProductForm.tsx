@@ -73,12 +73,23 @@ const emptyForm = (): FormState => ({
   isActive: true,
   showSaleBadge: false,
   offers: [],
-  trackInventory: false,
+  trackInventory: true,
   lowStockThreshold: "5",
   inventory: [],
   hsn: "6104",
   gstRate: "5",
 });
+
+function parseColorList(raw: string): string[] {
+  const seen = new Map<string, string>();
+  for (const part of raw.split(",")) {
+    const c = part.trim();
+    if (!c) continue;
+    const key = c.toLowerCase();
+    if (!seen.has(key)) seen.set(key, c);
+  }
+  return Array.from(seen.values());
+}
 
 function slugify(s: string) {
   return s
@@ -199,6 +210,7 @@ export function ProductForm({ productId }: { productId?: string }) {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(Boolean(productId));
   const [newSize, setNewSize] = useState("");
+  const [newColor, setNewColor] = useState("");
   const [newTag, setNewTag] = useState("");
   const [saving, setSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -260,6 +272,28 @@ export function ProductForm({ productId }: { productId?: string }) {
     }));
   };
 
+  const addColors = (raw: string) => {
+    const incoming = parseColorList(raw);
+    if (incoming.length === 0) return;
+    setForm((prev) => {
+      const merged = parseColorList([prev.colors, ...incoming].filter(Boolean).join(", "));
+      return { ...prev, colors: merged.join(", ") };
+    });
+  };
+
+  const removeColor = (colorToRemove: string) => {
+    const target = colorToRemove.trim().toLowerCase();
+    setForm((prev) => {
+      const nextColors = parseColorList(prev.colors).filter(
+        (c) => c.toLowerCase() !== target
+      );
+      return {
+        ...prev,
+        colors: nextColors.join(", "),
+      };
+    });
+  };
+
   const toggleTag = (tag: string) => {
     setForm((prev) => {
       const isAdding = !prev.tags.includes(tag);
@@ -293,10 +327,9 @@ export function ProductForm({ productId }: { productId?: string }) {
           .map((s) => s.trim())
           .filter(Boolean),
         sizes: form.sizes,
-        colors: form.colors
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
+        colors: parseColorList(
+          newColor.trim() ? [form.colors, newColor].filter(Boolean).join(", ") : form.colors
+        ),
         tags: form.tags,
         seoTitle: form.seoTitle || undefined,
         seoDescription: form.seoDescription || undefined,
@@ -316,7 +349,9 @@ export function ProductForm({ productId }: { productId?: string }) {
           hsn: form.hsn.trim() || "6104",
           gstRate: Number(form.gstRate) || 5,
           inventory: (() => {
-            const colorList = form.colors.split(',').map(c => c.trim()).filter(Boolean);
+            const colorList = parseColorList(
+              newColor.trim() ? [form.colors, newColor].filter(Boolean).join(", ") : form.colors
+            );
             const sizeList = form.sizes.length > 0 ? form.sizes : ["Free Size"];
             const activeColors = colorList.length > 0 ? colorList : [""];
             if (!form.trackInventory) {
@@ -324,9 +359,15 @@ export function ProductForm({ productId }: { productId?: string }) {
             }
             const cleanRows = [];
             for (const c of activeColors) {
+              const cLower = c.toLowerCase();
               for (const sz of sizeList) {
-                const match = form.inventory.find(i => i.size === sz && (i.color || "") === c)
-                  || (activeColors.length === 1 ? form.inventory.find(i => i.size === sz && !(i.color || "").trim()) : undefined);
+                const match =
+                  form.inventory.find(
+                    (i) => i.size === sz && (i.color || "").trim().toLowerCase() === cLower
+                  ) ||
+                  (activeColors.length === 1
+                    ? form.inventory.find((i) => i.size === sz && !(i.color || "").trim())
+                    : undefined);
                 cleanRows.push({
                   size: sz,
                   color: c,
@@ -345,10 +386,14 @@ export function ProductForm({ productId }: { productId?: string }) {
       if (Number.isNaN(payload.price)) throw new Error("Valid price required");
 
       if (isEdit && productId) {
-        await adminFetch(`/api/products/${productId}`, {
+        const res = await adminFetch<{ product: Product }>(`/api/products/${productId}`, {
           method: "PUT",
           body: JSON.stringify(payload),
         });
+        if (res.product) {
+          setForm(productToForm(res.product));
+        }
+        setNewColor("");
         show("Product updated");
       } else {
         const res = await adminFetch<{ product: Product }>("/api/products", {
@@ -395,15 +440,15 @@ export function ProductForm({ productId }: { productId?: string }) {
         className="bg-white border border-[var(--color-border)] rounded-xl p-5 md:p-8 shadow-sm space-y-8"
       >
 
-        {/* INVENTORY SECTION */}
+        {/* VARIANTS & INVENTORY SECTION */}
         <section className="space-y-6 border border-[var(--color-border)] rounded-xl p-5 bg-neutral-50/50">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[14px] font-bold tracking-[1px] uppercase text-neutral-800 mb-1">
-                Track stock
+                Variants & Stock
               </p>
               <p className="text-[12px] text-neutral-500">
-                Track how many of each size you have. If this is off, the product never shows as sold out.
+                Add one or more colors and sizes below, then enter stock quantity for each Color × Size row.
               </p>
             </div>
             <label className="flex items-center gap-2 cursor-pointer">
@@ -417,9 +462,120 @@ export function ProductForm({ productId }: { productId?: string }) {
             </label>
           </div>
 
+          {/* COLORS */}
+          <div className="pt-4 border-t border-[var(--color-border)]">
+            <p className="text-[12px] font-semibold tracking-[1px] uppercase text-neutral-600 mb-2">
+              Colors
+            </p>
+            {parseColorList(form.colors).length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-3">
+                {parseColorList(form.colors).map((color) => (
+                  <span
+                    key={color}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-lg bg-black text-white"
+                  >
+                    {color}
+                    <button
+                      type="button"
+                      onClick={() => removeColor(color)}
+                      className="text-white/75 hover:text-white"
+                      aria-label={`Remove color ${color}`}
+                    >
+                      <FiX size={13} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 items-end max-w-[460px]">
+              <div className="flex-1 min-w-[200px]">
+                <AdminInput
+                  label=""
+                  placeholder="Add color(s), e.g. Emerald, Black"
+                  value={newColor}
+                  onChange={(e) => setNewColor(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addColors(newColor);
+                      setNewColor("");
+                    }
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  addColors(newColor);
+                  setNewColor("");
+                }}
+                className="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium hover:bg-black h-[42px]"
+              >
+                Add Color
+              </button>
+            </div>
+            <p className="text-[11px] text-neutral-500 mt-1.5">
+              You can add multiple colors (separate with commas or click Add Color). Every color gets its own stock rows below.
+            </p>
+          </div>
+
+          {/* SIZES */}
+          <div>
+            <p className="text-[12px] font-semibold tracking-[1px] uppercase text-neutral-600 mb-2">
+              Sizes
+            </p>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {Array.from(new Set([...PRODUCT_SIZES, ...form.sizes])).map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => toggleSize(size)}
+                  className={`px-3 py-1.5 text-[12px] rounded-lg border transition-colors ${
+                    form.sizes.includes(size)
+                      ? "bg-black text-white border-black"
+                      : "bg-white border-[var(--color-border)] hover:border-black text-gray-500"
+                  }`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 items-end max-w-[320px]">
+              <div className="flex-1">
+                <AdminInput
+                  label=""
+                  placeholder="Add custom size..."
+                  value={newSize}
+                  onChange={(e) => setNewSize(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (newSize.trim() && !form.sizes.includes(newSize.trim())) {
+                        toggleSize(newSize.trim());
+                      }
+                      setNewSize("");
+                    }
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (newSize.trim() && !form.sizes.includes(newSize.trim())) {
+                    toggleSize(newSize.trim());
+                  }
+                  setNewSize("");
+                }}
+                className="px-4 py-2 bg-gray-100 rounded-lg text-sm font-medium hover:bg-gray-200 h-[42px]"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+
           {form.trackInventory && (
             <div className="space-y-4 pt-4 border-t border-[var(--color-border)]">
-              <div className="flex justify-between items-end">
+              <div className="flex flex-wrap justify-between items-end gap-3">
                 <div className="max-w-[200px]">
                   <AdminInput
                     label="Low Stock Alert Threshold"
@@ -431,23 +587,53 @@ export function ProductForm({ productId }: { productId?: string }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="px-3 py-1.5 bg-neutral-100 border border-neutral-200 rounded text-[12px] text-neutral-700">
-                    Total Inventory: <strong className="font-semibold text-neutral-900">{form.inventory.reduce((sum, item) => sum + (Number(item.stock) || 0), 0)}</strong> units
+                    Total Inventory:{" "}
+                    <strong className="font-semibold text-neutral-900">
+                      {(() => {
+                        const colorList = parseColorList(form.colors);
+                        const sizeList = form.sizes.length > 0 ? form.sizes : ["Free Size"];
+                        const activeColors = colorList.length > 0 ? colorList : [""];
+                        let total = 0;
+                        for (const c of activeColors) {
+                          const cLower = c.toLowerCase();
+                          for (const s of sizeList) {
+                            const row =
+                              form.inventory.find(
+                                (i) => i.size === s && (i.color || "").trim().toLowerCase() === cLower
+                              ) ||
+                              (activeColors.length === 1
+                                ? form.inventory.find((i) => i.size === s && !(i.color || "").trim())
+                                : undefined);
+                            total += Number(row?.stock) || 0;
+                          }
+                        }
+                        return total;
+                      })()}
+                    </strong>{" "}
+                    units
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      const colorList = form.colors.split(',').map(c => c.trim()).filter(Boolean);
-                        const sizeList = form.sizes.length > 0 ? form.sizes : [""];
-                        const colors = colorList.length > 0 ? colorList : [""];
-                        
-                        const newInventory = [];
-                        for (const c of colors) {
-                          for (const s of sizeList) {
-                            const existing = form.inventory.find(i => i.size === s && (i.color || "") === c);
-                            newInventory.push({ size: s, color: c, stock: "0", sku: existing?.sku || "" });
-                          }
+                      const colorList = parseColorList(form.colors);
+                      const sizeList = form.sizes.length > 0 ? form.sizes : ["Free Size"];
+                      const colors = colorList.length > 0 ? colorList : [""];
+
+                      const newInventory = [];
+                      for (const c of colors) {
+                        const cLower = c.toLowerCase();
+                        for (const s of sizeList) {
+                          const existing =
+                            form.inventory.find(
+                              (i) => i.size === s && (i.color || "").trim().toLowerCase() === cLower
+                            ) ||
+                            (colors.length === 1
+                              ? form.inventory.find((i) => i.size === s && !(i.color || "").trim())
+                              : undefined);
+                          newInventory.push({ size: s, color: c, stock: "0", sku: existing?.sku || "" });
                         }
-                      set("inventory", newInventory as any);
+                      }
+                      set("inventory", newInventory);
                     }}
                     className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider bg-white border border-neutral-300 rounded hover:bg-neutral-50"
                   >
@@ -456,8 +642,8 @@ export function ProductForm({ productId }: { productId?: string }) {
                 </div>
               </div>
 
-              <div className="bg-white border border-[var(--color-border)] rounded-lg overflow-hidden">
-                <table className="w-full text-left border-collapse">
+              <div className="bg-white border border-[var(--color-border)] rounded-lg overflow-x-auto">
+                <table className="w-full min-w-[540px] text-left border-collapse">
                   <thead>
                     <tr className="bg-neutral-50 text-[11px] font-bold tracking-[1px] uppercase text-neutral-500">
                       <th className="p-3 border-b">Color</th>
@@ -469,17 +655,17 @@ export function ProductForm({ productId }: { productId?: string }) {
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
                     {(() => {
-                        const colorList = form.colors.split(',').map(c => c.trim()).filter(Boolean);
+                        const colorList = parseColorList(form.colors);
                         const sizeList = form.sizes.length > 0 ? form.sizes : ["Free Size"];
                         const colors = colorList.length > 0 ? colorList : [""];
-                        
+
                         const rows = [];
                         for (const c of colors) {
                           for (const s of sizeList) {
                             rows.push({ color: c, size: s });
                           }
                         }
-                        
+
                         if (rows.length === 0) return (
                           <tr>
                             <td colSpan={5} className="p-4 text-center text-[13px] text-neutral-500">
@@ -487,15 +673,23 @@ export function ProductForm({ productId }: { productId?: string }) {
                             </td>
                           </tr>
                         );
-                        
+
                         return rows.map(({ color, size }) => {
                           const key = `${color}-${size}`;
-                          const invIndex = form.inventory.findIndex(i => i.size === size && (i.color || "") === color);
+                          const colorLower = color.toLowerCase();
+                          let invIndex = form.inventory.findIndex(
+                            (i) => i.size === size && (i.color || "").trim().toLowerCase() === colorLower
+                          );
+                          if (invIndex < 0 && colors.length === 1) {
+                            invIndex = form.inventory.findIndex(
+                              (i) => i.size === size && !(i.color || "").trim()
+                            );
+                          }
                           const currentStock = invIndex >= 0 ? form.inventory[invIndex].stock : "0";
                           const currentSku = invIndex >= 0 ? form.inventory[invIndex].sku : "";
                           const stockNum = Number(currentStock) || 0;
                           const lowThreshold = Number(form.lowStockThreshold) || 5;
-                          
+
                           let statusColor = "bg-emerald-100 text-emerald-800";
                           let statusText = "In Stock";
                           if (stockNum === 0) {
@@ -505,7 +699,7 @@ export function ProductForm({ productId }: { productId?: string }) {
                             statusColor = "bg-amber-100 text-amber-800";
                             statusText = "Low Stock";
                           }
-                          
+
                           return (
                             <tr key={key}>
                               <td className="p-3 font-medium text-[14px] text-gray-700">{color || "-"}</td>
@@ -518,11 +712,15 @@ export function ProductForm({ productId }: { productId?: string }) {
                                   onChange={(e) => {
                                     const newInventory = [...form.inventory];
                                     if (invIndex >= 0) {
-                                      newInventory[invIndex].stock = e.target.value;
+                                      newInventory[invIndex] = {
+                                        ...newInventory[invIndex],
+                                        color,
+                                        stock: e.target.value,
+                                      };
                                     } else {
                                       newInventory.push({ size, color, stock: e.target.value, sku: "" });
                                     }
-                                    set("inventory", newInventory as any);
+                                    set("inventory", newInventory);
                                   }}
                                   className="w-full border border-[var(--color-border)] rounded px-2 py-1.5 text-[14px]"
                                 />
@@ -534,11 +732,15 @@ export function ProductForm({ productId }: { productId?: string }) {
                                   onChange={(e) => {
                                     const newInventory = [...form.inventory];
                                     if (invIndex >= 0) {
-                                      newInventory[invIndex].sku = e.target.value;
+                                      newInventory[invIndex] = {
+                                        ...newInventory[invIndex],
+                                        color,
+                                        sku: e.target.value,
+                                      };
                                     } else {
                                       newInventory.push({ size, color, stock: "0", sku: e.target.value });
                                     }
-                                    set("inventory", newInventory as any);
+                                    set("inventory", newInventory);
                                   }}
                                   className="w-full border border-[var(--color-border)] rounded px-2 py-1.5 text-[14px]"
                                   placeholder={`DH-${form.slug || 'sku'}-${color ? color + '-' : ''}${size}`}
@@ -785,13 +987,6 @@ export function ProductForm({ productId }: { productId?: string }) {
           </div>
         </section>
 
-        <AdminInput
-          label="Colors (comma-separated)"
-          placeholder="Emerald, Black"
-          value={form.colors}
-          onChange={(e) => set("colors", e.target.value)}
-        />
-
                   <div className="col-span-1 md:col-span-2 mt-4 border-t border-[var(--color-border)] pt-8 mb-4">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-[14px] font-bold tracking-[1px] uppercase text-gray-700">Special Offers</h3>
@@ -840,57 +1035,6 @@ export function ProductForm({ productId }: { productId?: string }) {
           value={form.videoUrls}
           onChange={(e) => set("videoUrls", e.target.value)}
         />
-
-        <div>
-          <p className="text-[12px] tracking-[1px] uppercase text-neutral-500 mb-3">
-            Sizes
-          </p>
-          <div className="flex flex-wrap gap-2 mb-3">
-            {Array.from(new Set([...PRODUCT_SIZES, ...form.sizes])).map((size) => (
-              <button
-                key={size}
-                type="button"
-                onClick={() => toggleSize(size)}
-                className={`px-3 py-1.5 text-[12px] rounded-lg border transition-colors ${
-                  form.sizes.includes(size)
-                    ? "bg-black text-white border-black"
-                    : "bg-white border-[var(--color-border)] hover:border-black text-gray-500"
-                }`}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2 max-w-[300px]">
-            <AdminInput 
-              label="" 
-              placeholder="Add custom size..." 
-              value={newSize} 
-              onChange={e => setNewSize(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  if (newSize.trim() && !form.sizes.includes(newSize.trim())) {
-                    toggleSize(newSize.trim());
-                  }
-                  setNewSize("");
-                }
-              }}
-            />
-            <button 
-              type="button" 
-              onClick={() => {
-                if (newSize.trim() && !form.sizes.includes(newSize.trim())) {
-                  toggleSize(newSize.trim());
-                }
-                setNewSize("");
-              }}
-              className="px-4 py-2 bg-gray-100 rounded-lg text-sm font-medium hover:bg-gray-200 h-[42px] mt-[6px]"
-            >
-              Add
-            </button>
-          </div>
-        </div>
 
         <div>
           <p className="text-[12px] tracking-[1px] uppercase text-neutral-500 mb-3">

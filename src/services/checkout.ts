@@ -283,6 +283,12 @@ export async function inspectCartLines(
     if (enforcesInventory(product)) {
       const stock = availableStock(product, size, line.color);
       if (stock < qty) {
+        const variantLabel = [
+          size ? `Size: ${size}` : "",
+          line.color ? `Color: ${line.color}` : "",
+        ]
+          .filter(Boolean)
+          .join(", ");
         issues.push({
           productId: line.productId,
           size,
@@ -291,8 +297,8 @@ export async function inspectCartLines(
           availableQty: stock,
           message:
             stock <= 0
-              ? `${name}${size ? ` (Size: ${size})` : ""} is sold out. Please remove it.`
-              : `Only ${stock} left for ${name}${size ? ` (Size: ${size})` : ""}. Reduce the quantity.`,
+              ? `${name}${variantLabel ? ` (${variantLabel})` : ""} is sold out. Please remove it.`
+              : `Only ${stock} left for ${name}${variantLabel ? ` (${variantLabel})` : ""}. Reduce the quantity.`,
         });
         continue;
       }

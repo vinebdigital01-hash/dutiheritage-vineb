@@ -256,7 +256,12 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
   };
 
   const [isNavigating, setIsNavigating] = useState(false);
-  const isAdded = cart.some(item => item.id === product.id && item.selectedSize === selectedSize && item.selectedColor === selectedColor);
+  const isAdded = cart.some(
+    (item) =>
+      item.id === product.id &&
+      item.selectedSize === selectedSize &&
+      (item.selectedColor || "").trim().toLowerCase() === (selectedColor || "").trim().toLowerCase()
+  );
   const submitNotifyRequest = async (emailToUse: string) => {
     if (!emailToUse || !emailToUse.includes("@")) {
       setToastMessage("Please enter a valid email");

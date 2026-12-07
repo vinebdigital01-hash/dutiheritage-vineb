@@ -115,9 +115,13 @@ export function qtyOfProductSizeInCart(
   color?: string
 ): number {
   const want = normalizeSizeKey(size);
+  const wantColor = (color || "").trim().toLowerCase();
   return cart
     .filter(
-      (i) => i.id === productId && normalizeSizeKey(i.selectedSize) === want && (!color || i.selectedColor === color)
+      (i) =>
+        i.id === productId &&
+        normalizeSizeKey(i.selectedSize) === want &&
+        (!wantColor || (i.selectedColor || "").trim().toLowerCase() === wantColor)
     )
     .reduce((s, i) => s + i.quantity, 0);
 }
