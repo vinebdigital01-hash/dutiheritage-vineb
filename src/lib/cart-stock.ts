@@ -42,17 +42,24 @@ export function findInventoryRow(
 
   const findBestForSize = (allowFreeAliases: boolean) => {
     if (wantColor) {
-      const exactColor = rows.find(
+      const exactMatches = rows.filter(
         (r) =>
           matchesSize(r, allowFreeAliases) &&
           String(r.color || "").trim().toLowerCase() === wantColor
       );
-      if (exactColor) return exactColor;
+      if (exactMatches.length > 0) {
+        return exactMatches.find((r) => Number(r.stock || 0) > 0) || exactMatches[0];
+      }
     }
-    const uncolored = rows.find(
+    const uncoloredMatches = rows.filter(
       (r) => matchesSize(r, allowFreeAliases) && !String(r.color || "").trim()
     );
-    if (uncolored) return uncolored;
+    if (uncoloredMatches.length > 0) {
+      return (
+        uncoloredMatches.find((r) => Number(r.stock || 0) > 0) ||
+        uncoloredMatches[0]
+      );
+    }
 
     const matchingSize = rows.filter((r) => matchesSize(r, allowFreeAliases));
     return matchingSize.find((r) => Number(r.stock || 0) > 0) || matchingSize[0];

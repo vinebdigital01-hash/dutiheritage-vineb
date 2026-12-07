@@ -31,15 +31,23 @@ export function findInventoryRowServer(
 ): InventoryRow | undefined {
   const rows = product.inventory || [];
   if (!rows.length) return undefined;
-  const wantColor = normColor(color);
+  const wantColor = normColor(color).toLowerCase();
   if (size) {
-    const exact = rows.find(
-      (r) => r.size === size && normColor(r.color) === wantColor
+    const exactMatches = rows.filter(
+      (r) => r.size === size && normColor(r.color).toLowerCase() === wantColor
     );
-    if (exact) return exact;
+    if (exactMatches.length > 0) {
+      return exactMatches.find((r) => Number(r.stock || 0) > 0) || exactMatches[0];
+    }
     const bySize = rows.filter((r) => r.size === size);
     if (bySize.length === 1) return bySize[0];
-    if (!wantColor && bySize.length > 0) return bySize[0];
+    const uncolored = bySize.filter((r) => !normColor(r.color));
+    if (uncolored.length > 0) {
+      return uncolored.find((r) => Number(r.stock || 0) > 0) || uncolored[0];
+    }
+    if (!wantColor && bySize.length > 0) {
+      return bySize.find((r) => Number(r.stock || 0) > 0) || bySize[0];
+    }
   }
   if (!size && rows.length === 1) return rows[0];
   return undefined;
@@ -247,20 +255,47 @@ export async function setAbsoluteStock(
     }));
     const size = (item.size || "").trim() || (prev.length === 1 ? prev[0]?.size : undefined);
     if (!size) continue;
-    const color = (item.color || "").trim();
+    let color = (item.color || "").trim();
 
-    const existingRow = product.inventory.find((r) => r.size === size && (r.color || "") === color);
-    if (existingRow) {
-      existingRow.stock = parsedStock;
+    const wantLower = color.toLowerCase();
+    const bySize = product.inventory.filter((r) => r.size === size);
+    let matches = bySize.filter((r) => normColor(r.color).toLowerCase() === wantLower);
+
+    if (matches.length === 0 && !color) {
+      if (bySize.length === 1) {
+        matches = [bySize[0]];
+        color = normColor(bySize[0].color);
+      } else if (Array.isArray(product.colors) && product.colors.length === 1) {
+        color = String(product.colors[0] || "").trim();
+      }
+    } else if (
+      matches.length === 0 &&
+      color &&
+      (!Array.isArray(product.colors) || product.colors.length <= 1)
+    ) {
+      const uncolored = bySize.filter((r) => !normColor(r.color));
+      if (uncolored.length > 0) {
+        matches = uncolored;
+        matches[0].color = color;
+      }
+    }
+
+    if (matches.length > 0) {
+      const keeper = matches[0];
+      keeper.stock = parsedStock;
+      if (color) keeper.color = color;
+      if (matches.length > 1) {
+        const dropSet = new Set(matches.slice(1));
+        product.set(
+          "inventory",
+          product.inventory.filter((r) => !dropSet.has(r))
+        );
+      }
     } else {
       product.inventory.push({ size, color, stock: parsedStock, sku: "" });
     }
     if (!product.sizes.includes(size)) {
       product.sizes.push(size);
-    }
-    if (color && !product.colors) {
-       // if product.colors doesn't exist, we skip, wait, actually Product doesn't have an array of colors? It has `colors: [String]` or a single string `colors`?
-       // ProductForm uses `form.colors.split(',')` which means it's a string, wait, let's just leave colors alone.
     }
     product.trackInventory = true;
     product.stockStatus = computeStockStatus(product);

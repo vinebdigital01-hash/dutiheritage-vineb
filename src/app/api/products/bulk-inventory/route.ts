@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const products = await Product.find({ trackInventory: true }).lean();
 
     const rows = [];
-    rows.push(["productId", "productName", "size", "sku", "stock"].join(","));
+    rows.push(["productId", "productName", "size", "color", "sku", "stock"].join(","));
 
     products.forEach((p) => {
       if (p.inventory && p.inventory.length > 0) {
@@ -24,13 +24,14 @@ export async function GET(request: Request) {
               p._id.toString(),
               `"${p.name.replace(/"/g, '""')}"`,
               `"${(inv.size || "").replace(/"/g, '""')}"`,
+              `"${(inv.color || "").replace(/"/g, '""')}"`,
               `"${(inv.sku || "").replace(/"/g, '""')}"`,
               inv.stock,
             ].join(",")
           );
         });
       } else {
-        rows.push([p._id.toString(), `"${p.name.replace(/"/g, '""')}"`, "", "", "0"].join(","));
+        rows.push([p._id.toString(), `"${p.name.replace(/"/g, '""')}"`, "", "", "", "0"].join(","));
       }
     });
 
@@ -60,9 +61,10 @@ export async function POST(request: Request) {
     }
 
     const updatedCount = await setAbsoluteStock(
-      items.map((item: { productId?: string; size?: string; stock?: string | number }) => ({
+      items.map((item: { productId?: string; size?: string; color?: string; stock?: string | number }) => ({
         productId: String(item.productId || ""),
         size: item.size ? String(item.size) : undefined,
+        color: item.color ? String(item.color) : undefined,
         stock: Number(item.stock),
       })),
       { reason: "csv", actor: authUser.email || authUser.name || "admin" }

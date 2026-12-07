@@ -150,7 +150,7 @@ export async function PUT(request: Request, { params }: Params) {
         stock: Number(i.stock) || 0,
         sku: String(i.sku || ""),
       }));
-      const next = (body.inventory || [])
+      const rawNext = (body.inventory || [])
         .map((i: { size?: string; color?: string; stock?: number; sku?: string }) => ({
           size: String(i.size || "").trim(),
           color: String(i.color || "").trim(),
@@ -158,7 +158,26 @@ export async function PUT(request: Request, { params }: Params) {
           sku: String(i.sku || "").trim(),
         }))
         .filter((i: { size: string; color: string }) => i.size || i.color);
-      existing.inventory = next;
+      const dedupMap = new Map<
+        string,
+        { size: string; color: string; stock: number; sku: string }
+      >();
+      for (const row of rawNext) {
+        const key = `${row.size}::${row.color.toLowerCase()}`;
+        const prevRow = dedupMap.get(key);
+        if (!prevRow) {
+          dedupMap.set(key, row);
+        } else {
+          dedupMap.set(key, {
+            size: row.size,
+            color: prevRow.color || row.color,
+            stock: Math.max(prevRow.stock, row.stock),
+            sku: prevRow.sku || row.sku,
+          });
+        }
+      }
+      const next = Array.from(dedupMap.values());
+      existing.set("inventory", next);
       const { computeStockStatus, logInventoryDiff } = await import("@/services/inventory");
       existing.stockStatus = computeStockStatus(existing);
       await existing.save();

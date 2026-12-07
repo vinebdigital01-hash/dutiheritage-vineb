@@ -146,10 +146,15 @@ export async function POST(req: Request) {
         const hasStock = stockRaw !== "";
         const stockVal = hasStock ? Math.max(0, Number(stockRaw) || 0) : 0;
         const sizeList = sizes.length ? sizes : ["Free Size"];
-        const inventory = sizeList.map((size) => ({
-          size,
-          stock: hasStock ? stockVal : 0,
-        }));
+        const colorList = colors.length ? colors : [""];
+        const inventory = colorList.flatMap((color) =>
+          sizeList.map((size) => ({
+            size,
+            color,
+            stock: hasStock ? stockVal : 0,
+            sku: "",
+          }))
+        );
 
         const payload = {
           name,

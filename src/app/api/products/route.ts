@@ -134,23 +134,57 @@ export async function POST(request: Request) {
       throw new ApiError("Add at least one size so we can track stock");
     }
 
-    const inventory = Array.isArray(body.inventory)
+    const colors: string[] = Array.isArray(body.colors)
+      ? body.colors.map((c: unknown) => String(c || "").trim()).filter(Boolean)
+      : [];
+    const activeColors = colors.length > 0 ? colors : [""];
+
+    const rawInventory = Array.isArray(body.inventory)
       ? body.inventory
-          .map((i: { size?: string; stock?: number; sku?: string }) => ({
+          .map((i: { size?: string; color?: string; stock?: number; sku?: string }) => ({
             size: String(i.size || "").trim(),
+            color: String(i.color || "").trim(),
             stock: Number(i.stock) || 0,
             sku: String(i.sku || "").trim(),
           }))
           .filter((i: { size: string }) => i.size)
       : [];
-    const missingSizes = sizes.filter((s: string) => !inventory.some((i: { size: string }) => i.size === s));
-    const inventoryRows =
-      missingSizes.length === 0
-        ? inventory
-        : [
-            ...inventory,
-            ...missingSizes.map((size: string) => ({ size, stock: 0, sku: "" })),
-          ];
+
+    const dedupMap = new Map<
+      string,
+      { size: string; color: string; stock: number; sku: string }
+    >();
+    for (const row of rawInventory) {
+      const resolvedColor = row.color || (activeColors.length === 1 ? activeColors[0] : "");
+      const key = `${row.size}::${resolvedColor.toLowerCase()}`;
+      const existing = dedupMap.get(key);
+      if (!existing) {
+        dedupMap.set(key, {
+          size: row.size,
+          color: resolvedColor,
+          stock: row.stock,
+          sku: row.sku,
+        });
+      } else {
+        dedupMap.set(key, {
+          size: row.size,
+          color: existing.color || resolvedColor,
+          stock: Math.max(existing.stock, row.stock),
+          sku: existing.sku || row.sku,
+        });
+      }
+    }
+    const inventoryRows = Array.from(dedupMap.values());
+    for (const c of activeColors) {
+      for (const s of sizes) {
+        const key = `${s}::${c.toLowerCase()}`;
+        if (!dedupMap.has(key)) {
+          const fallbackRow = { size: s, color: c, stock: 0, sku: "" };
+          dedupMap.set(key, fallbackRow);
+          inventoryRows.push(fallbackRow);
+        }
+      }
+    }
 
     const doc = await Product.create({
       name,
@@ -162,7 +196,7 @@ export async function POST(request: Request) {
       image,
       images: body.images ?? [],
       sizes,
-      colors: body.colors ?? [],
+      colors,
       tags: body.tags ?? [],
       badge: body.badge,
       showSaleBadge: Boolean(body.showSaleBadge ?? (Array.isArray(body.tags) && body.tags.includes("Sale"))),

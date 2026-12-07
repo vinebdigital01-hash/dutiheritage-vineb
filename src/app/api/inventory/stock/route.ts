@@ -73,7 +73,8 @@ export async function GET(request: Request) {
       if (combinations.size === 0) continue;
       
       for (const { size, color } of combinations.values()) {
-        const row = inv.find((r) => r.size === size && (r.color || "") === color);
+        const matchingRows = inv.filter((r) => r.size === size && (r.color || "") === color);
+        const row = matchingRows.find((r) => Number(r.stock || 0) > 0) || matchingRows[0];
         rows.push({
           productId: p._id.toString(),
           name: String(p.name || ""),
