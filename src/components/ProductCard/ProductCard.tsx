@@ -7,6 +7,7 @@ import { Product } from "@/types";
 
 import { useAppContext } from "@/context/AppContext";
 import { FiHeart } from "react-icons/fi";
+import { StarRating } from "@/components/StarRating";
 
 interface ProductCardProps {
   product: Product;
@@ -116,6 +117,18 @@ export const ProductCard = ({ product, index = 0, priority = false }: ProductCar
         <h3 className="text-[13px] font-normal tracking-[2px] uppercase text-[var(--color-text)] mb-1.5">
           {product.name}
         </h3>
+
+        {typeof product.reviewCount === "number" && product.reviewCount > 0 && (
+          <div className="flex items-center justify-center gap-1.5 mb-1.5">
+            <StarRating rating={product.averageRating ?? 0} size={11} />
+            <span className="text-[11px] font-medium text-neutral-700 tracking-wide">
+              {(product.averageRating ?? 0).toFixed(1)}
+            </span>
+            <span className="text-[11px] text-neutral-400">
+              ({product.reviewCount})
+            </span>
+          </div>
+        )}
         
         <div className="flex items-center justify-center gap-2 text-[13px] mb-1">
           {hasSale ? (

@@ -7,6 +7,7 @@ import {
 import { connectDB } from "@/lib/mongodb";
 import { Product as ProductModel, Collection as CollectionModel } from "@/models";
 import { toProduct, toCollection } from "@/lib/mappers";
+import { attachReviewStatsToProducts } from "@/lib/reviews";
 
 /**
  * DATABASE ACCESS LAYER (Repository Pattern)
@@ -38,7 +39,7 @@ export const db = {
     const docs = await ProductModel.find({ isActive: true })
       .sort({ createdAt: 1 })
       .lean();
-    return docs.map((doc) => toProduct(doc));
+    return attachReviewStatsToProducts(docs.map((doc) => toProduct(doc)));
   },
 
   async getProductBySlug(slug: string): Promise<Product | undefined> {
@@ -48,7 +49,9 @@ export const db = {
 
     await ensureDb();
     const doc = await ProductModel.findOne({ slug, isActive: true }).lean();
-    return doc ? toProduct(doc) : undefined;
+    if (!doc) return undefined;
+    const [enriched] = await attachReviewStatsToProducts([toProduct(doc)]);
+    return enriched;
   },
 
   async getProductById(id: string): Promise<Product | undefined> {
@@ -61,7 +64,8 @@ export const db = {
     await ensureDb();
     const doc = await ProductModel.findById(id).lean();
     if (!doc || doc.isActive === false) return undefined;
-    return toProduct(doc);
+    const [enriched] = await attachReviewStatsToProducts([toProduct(doc)]);
+    return enriched;
   },
 
   async getProductsByCollectionId(collectionId: string): Promise<Product[]> {
@@ -78,7 +82,7 @@ export const db = {
     })
       .sort({ createdAt: 1 })
       .lean();
-    return docs.map((doc) => toProduct(doc));
+    return attachReviewStatsToProducts(docs.map((doc) => toProduct(doc)));
   },
 
   // --- COLLECTIONS ---
@@ -156,6 +160,6 @@ export const db = {
         .lean();
       products = [...products, ...extra.map((doc) => toProduct(doc))];
     }
-    return products;
+    return attachReviewStatsToProducts(products);
   },
 };

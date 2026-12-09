@@ -2,6 +2,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Order, Review } from "@/models";
 import { getStaffRole } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
+import type { Product } from "@/types";
 
 export type ReviewDTO = {
   id: string;
@@ -116,4 +117,48 @@ export async function assertCanReview(input: {
     throw new ApiError(result.reason || "Not eligible to review", 403);
   }
   return result;
+}
+
+/**
+ * Aggregate approved Review stats (averageRating, reviewCount) for a batch of products.
+ */
+export async function attachReviewStatsToProducts(
+  products: Product[]
+): Promise<Product[]> {
+  if (!products.length) return products;
+  const ids = Array.from(new Set(products.map((p) => p.id).filter(Boolean)));
+  if (!ids.length) return products;
+
+  await connectDB();
+  const stats = await Review.aggregate<{
+    _id: string;
+    avg: number;
+    count: number;
+  }>([
+    { $match: { status: "approved", productId: { $in: ids } } },
+    {
+      $group: {
+        _id: "$productId",
+        avg: { $avg: "$rating" },
+        count: { $sum: 1 },
+      },
+    },
+  ]);
+
+  const byId = new Map<string, { avg: number; count: number }>();
+  for (const s of stats) {
+    byId.set(String(s._id), {
+      avg: Math.round(Number(s.avg || 0) * 10) / 10,
+      count: Number(s.count || 0),
+    });
+  }
+
+  return products.map((p) => {
+    const stat = byId.get(p.id);
+    return {
+      ...p,
+      averageRating: stat ? stat.avg : 0,
+      reviewCount: stat ? stat.count : 0,
+    };
+  });
 }

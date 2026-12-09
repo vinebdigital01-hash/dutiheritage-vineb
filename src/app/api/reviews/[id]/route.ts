@@ -79,7 +79,7 @@ export async function PUT(request: Request, { params }: Params) {
     if (review.productId && isValidObjectId(review.productId)) {
       const prod = await Product.findById(review.productId).select("slug").lean();
       if (prod?.slug) {
-        revalidateStorefront({ productSlugs: [prod.slug], includeListing: false });
+        revalidateStorefront({ productSlugs: [prod.slug], includeListing: true });
       }
     }
 
@@ -103,7 +103,7 @@ export async function DELETE(request: Request, { params }: Params) {
     if (review.productId && isValidObjectId(review.productId)) {
       const prod = await Product.findById(review.productId).select("slug").lean();
       if (prod?.slug) {
-        revalidateStorefront({ productSlugs: [prod.slug], includeListing: false });
+        revalidateStorefront({ productSlugs: [prod.slug], includeListing: true });
       }
     }
 

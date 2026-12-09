@@ -7,6 +7,7 @@ import { requireAuth } from "@/lib/auth";
 import { CATALOG_WRITE } from "@/lib/rbac";
 import { logAdminAction } from "@/lib/admin-audit";
 import { toProduct } from "@/lib/mappers";
+import { attachReviewStatsToProducts } from "@/lib/reviews";
 import { refreshCollectionProductCount } from "@/lib/catalog";
 import {
   handleApiError,
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
         query.lean(),
         Product.countDocuments(filter)
       ]);
-      const products = docs.map((d) => toProduct(d));
+      const products = await attachReviewStatsToProducts(docs.map((d) => toProduct(d)));
       const totalPages = limit > 0 ? Math.ceil(total / limit) : 1;
       return new Response(JSON.stringify({ products, count: products.length, total, page, totalPages }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
       query.lean(),
       Product.countDocuments(filter)
     ]);
-    const products = docs.map((d) => toProduct(d));
+    const products = await attachReviewStatsToProducts(docs.map((d) => toProduct(d)));
     const totalPages = limit > 0 ? Math.ceil(total / limit) : 1;
 
     return new Response(JSON.stringify({

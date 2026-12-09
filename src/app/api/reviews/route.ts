@@ -137,7 +137,7 @@ export async function POST(request: Request) {
     if (isAdmin && isValidObjectId(productId)) {
       const prod = await Product.findById(productId).select("slug").lean();
       if (prod?.slug) {
-        revalidateStorefront({ productSlugs: [prod.slug], includeListing: false });
+        revalidateStorefront({ productSlugs: [prod.slug], includeListing: true });
       }
     }
 

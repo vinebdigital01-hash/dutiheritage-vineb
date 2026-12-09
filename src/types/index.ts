@@ -46,6 +46,8 @@ export type Product = {
   stockStatus?: "in_stock" | "low_stock" | "out_of_stock";
   hsn?: string;
   gstRate?: number;
+  averageRating?: number;
+  reviewCount?: number;
 };
 
 export type UserAddress = {

@@ -17,6 +17,7 @@ import { trackEvent, trackPageDuration } from "@/lib/track-client";
 import type { ReviewDTO } from "@/lib/reviews";
 import { compressImageForUpload } from "@/lib/image-compress";
 import { findInventoryRow, isLowStockForSize } from "@/lib/cart-stock";
+import { StarRating } from "@/components/StarRating";
 
 const getVideoInfo = (url: string) => {
   if (url.includes('instagram.com')) {
@@ -635,20 +636,26 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
               )}
 
               {/* Live rating summary */}
-              <div className="flex items-center gap-2 text-[14px]">
-                <div className="flex text-[#CDDC39]">
-                  {starsDisplay(averageRating || 0)
-                    .split("")
-                    .map((s, i) => (
-                      <span key={i}>{s === "★" ? "★" : "☆"}</span>
-                    ))}
-                </div>
-                <span className="text-gray-600 font-medium ml-1">
-                  {reviewCount > 0
-                    ? `${averageRating.toFixed(1)} · ${reviewCount} review${reviewCount === 1 ? "" : "s"}`
-                    : "No reviews yet"}
-                </span>
-              </div>
+              <a
+                href="#customer-reviews"
+                className="inline-flex items-center gap-2 text-[13px] w-fit group/rating"
+              >
+                <StarRating rating={averageRating || 0} size={15} />
+                {reviewCount > 0 ? (
+                  <>
+                    <span className="font-semibold text-neutral-900">
+                      {averageRating.toFixed(1)}
+                    </span>
+                    <span className="text-neutral-500 group-hover/rating:underline underline-offset-2">
+                      ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-neutral-500 group-hover/rating:underline underline-offset-2">
+                    No reviews yet
+                  </span>
+                )}
+              </a>
 
               {/* Price Block */}
                 <div className="flex items-center gap-3 mt-1">
@@ -884,22 +891,50 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
         </div>
         
         {/* Reviews Section */}
-        <div className="mt-24 border-t border-[var(--color-border)] pt-12">
-          <div className="flex flex-col sm:flex-row justify-between items-center gap-4 max-w-[800px] mx-auto mb-8">
-            <div className="text-center sm:text-left">
-              <div className="flex gap-1 text-[24px] text-[#CDDC39] justify-center sm:justify-start">
-                {starsDisplay(averageRating || 0)}
+        <div id="customer-reviews" className="mt-24 border-t border-[var(--color-border)] pt-12 scroll-mt-24">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 max-w-[800px] mx-auto mb-10">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-5 w-full md:w-auto">
+              <div className="flex items-center gap-3.5">
+                {reviewCount > 0 && (
+                  <span className="text-4xl font-serif font-normal text-neutral-900 leading-none">
+                    {averageRating.toFixed(1)}
+                  </span>
+                )}
+                <div>
+                  <StarRating rating={averageRating || 0} size={18} />
+                  <p className="text-[12px] text-[var(--color-text-muted)] mt-1">
+                    {reviewCount > 0
+                      ? `Based on ${reviewCount} review${reviewCount === 1 ? "" : "s"}`
+                      : "No reviews yet"}
+                  </p>
+                </div>
               </div>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-1">
-                {reviewCount > 0
-                  ? `${averageRating.toFixed(1)} average · ${reviewCount} review${reviewCount === 1 ? "" : "s"}`
-                  : "No reviews yet"}
-              </p>
+
+              {reviewCount > 0 && (
+                <div className="flex flex-col gap-1 sm:border-l sm:border-[var(--color-border)] sm:pl-5 min-w-[180px]">
+                  {[5, 4, 3, 2, 1].map((star) => {
+                    const count = reviews.filter((r) => Math.round(r.rating) === star).length;
+                    const pct = reviewCount > 0 ? Math.round((count / reviewCount) * 100) : 0;
+                    return (
+                      <div key={star} className="flex items-center gap-2 text-[11px] text-neutral-600">
+                        <span className="w-6 text-right font-medium">{star}★</span>
+                        <div className="flex-1 h-[4px] bg-[#EBE8E1] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-[#E5A93C] rounded-full"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="w-5 text-neutral-400 tabular-nums">{count}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             <button
               onClick={handleWriteReviewClick}
               disabled={checkingEligibility}
-              className="border border-[var(--color-border)] px-4 py-2 text-[13px] hover:border-[var(--color-text)] disabled:opacity-50"
+              className="border border-[var(--color-border)] px-4 py-2 text-[13px] hover:border-[var(--color-text)] disabled:opacity-50 shrink-0"
             >
               {checkingEligibility ? "Checking…" : "Write a review"}
             </button>
@@ -938,9 +973,7 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
                           : ""}
                       </p>
                     </div>
-                    <span className="text-[#CDDC39] text-[14px]">
-                      {starsDisplay(r.rating)}
-                    </span>
+                    <StarRating rating={r.rating} size={13} />
                   </div>
                   {r.comment && (
                     <p className="text-[14px] text-[var(--color-text)] leading-relaxed">
