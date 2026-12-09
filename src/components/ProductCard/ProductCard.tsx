@@ -2,6 +2,7 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CldImage } from "next-cloudinary";
 import { Product } from "@/types";
 
@@ -23,10 +24,13 @@ const isCloudinary = (src: string) => {
 };
 
 export const ProductCard = ({ product, index = 0, priority = false }: ProductCardProps) => {
+  const router = useRouter();
   const hasSale = product.salePrice && product.salePrice < product.price;
-  const savings = hasSale ? product.price - product.salePrice! : 0;
+  const savings = hasSale ? Math.round(product.price - product.salePrice!) : 0;
   const { wishlist, toggleWishlist } = useAppContext();
   const isWishlisted = wishlist?.includes(product.id);
+  const reviewCount = Number(product.reviewCount || 0);
+  const hasEnoughReviews = reviewCount >= 5;
   
   const rows = product.inventory || [];
   const tracking = Boolean(product.trackInventory) || rows.length > 0;
@@ -48,7 +52,7 @@ export const ProductCard = ({ product, index = 0, priority = false }: ProductCar
           : { animationDelay: `${Math.min(index, 8) * 0.05}s` }
       }
     >
-      <div className="relative w-full aspect-[3/4] overflow-hidden bg-[var(--color-surface)] mb-2">
+      <div className="relative w-full aspect-[3/4] overflow-hidden bg-[var(--color-surface)]">
         <button 
           onClick={(e) => { e.preventDefault(); toggleWishlist(product.id); }}
           className={`absolute top-3 right-3 z-10 p-2 rounded-full backdrop-blur-md transition-colors ${isWishlisted ? 'bg-black/80 text-white' : 'bg-white/80 text-black hover:bg-black hover:text-white'}`}
@@ -94,12 +98,12 @@ export const ProductCard = ({ product, index = 0, priority = false }: ProductCar
                 </div>
               )}
               {product.tags && product.tags.filter(tag => tag.toLowerCase() !== "sale").map(tag => (
-                 <div key={tag} className="bg-[var(--color-accent)] text-white text-[10px] font-medium py-1 px-2 tracking-[1px] uppercase self-start shadow-sm">
+                 <div key={tag} className="bg-black/70 backdrop-blur-sm text-white text-[11px] font-medium py-0.5 px-2 tracking-[0.8px] uppercase self-start">
                    {tag}
                  </div>
               ))}
               {!product.tags && product.badge && product.badge.toLowerCase() !== "sale" && (
-                <div className="bg-[var(--color-accent)] text-white text-[10px] font-medium py-1 px-2 tracking-[1px] uppercase self-start shadow-sm">
+                <div className="bg-black/70 backdrop-blur-sm text-white text-[11px] font-medium py-0.5 px-2 tracking-[0.8px] uppercase self-start">
                   {product.badge}
                 </div>
               )}
@@ -113,43 +117,67 @@ export const ProductCard = ({ product, index = 0, priority = false }: ProductCar
         </div>
       </div>
       
-      <div className="flex flex-col items-center text-center py-2">
-        <h3 className="text-[13px] font-normal tracking-[2px] uppercase text-[var(--color-text)] mb-1.5">
+      {/* Block 2 & 3: Name/Type + Rating/Price/Save */}
+      <div className="flex flex-col items-center text-center pt-3.5 pb-2">
+        <h3 className="text-[13px] font-normal tracking-[2px] uppercase text-[var(--color-text)] leading-snug">
           {product.name}
         </h3>
 
-        {typeof product.reviewCount === "number" && product.reviewCount > 0 && (
-          <div className="flex items-center justify-center gap-1.5 mb-1.5">
-            <StarRating rating={product.averageRating ?? 0} size={11} />
-            <span className="text-[11px] font-medium text-neutral-700 tracking-wide">
+        {product.collectionName && (
+          <p className="text-[12px] sm:text-[13px] text-[#666] font-normal leading-snug mt-0.5 line-clamp-1">
+            {product.collectionName}
+          </p>
+        )}
+
+        {hasEnoughReviews ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              router.push(`/products/${product.slug}#customer-reviews`);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 -my-1.5 mt-1.5 mb-0.5 cursor-pointer hover:opacity-80 transition-opacity"
+            aria-label={`View ${reviewCount} reviews`}
+          >
+            <StarRating rating={product.averageRating ?? 0} size={12} />
+            <span className="text-[12px] font-medium text-neutral-800 tracking-wide">
               {(product.averageRating ?? 0).toFixed(1)}
             </span>
-            <span className="text-[11px] text-neutral-400">
-              ({product.reviewCount})
+            <span className="text-[12px] text-[#666]">
+              ({reviewCount})
+            </span>
+          </button>
+        ) : (
+          <div className="mt-1.5 mb-2">
+            <span className="inline-block bg-neutral-100 text-neutral-700 text-[11px] font-medium tracking-[1.2px] uppercase px-2.5 py-0.5 rounded-full">
+              New
             </span>
           </div>
         )}
-        
-        <div className="flex items-center justify-center gap-2 text-[13px] mb-1">
+
+        <div className={`flex items-baseline justify-center gap-2 ${hasEnoughReviews ? "mt-1" : ""}`}>
           {hasSale ? (
             <>
-              <span className="text-[var(--color-text-muted)] line-through">
-                Rs. {product.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              <span className="text-[16px] sm:text-[18px] font-semibold text-neutral-900">
+                ₹{Math.round(product.salePrice!).toLocaleString("en-IN")}
               </span>
-              <span className="text-[var(--color-sale)]">
-                Rs. {product.salePrice!.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              <span className="text-[13px] sm:text-[14px] text-neutral-400 line-through">
+                ₹{Math.round(product.price).toLocaleString("en-IN")}
               </span>
             </>
           ) : (
-            <span className="text-[var(--color-text-muted)]">
-              Rs. {product.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+            <span className="text-[16px] sm:text-[18px] font-semibold text-neutral-900">
+              ₹{Math.round(product.price).toLocaleString("en-IN")}
             </span>
           )}
         </div>
-        
-        {hasSale && (
-          <div className="text-[var(--color-save-badge)] text-[12px] font-medium mt-1">
-            Save Rs. {savings.toLocaleString("en-IN")}
+
+        {hasSale && savings > 0 && (
+          <div className="mt-1">
+            <span className="inline-block bg-[#EAF5EC] text-[#1F5E3B] text-[11px] font-medium px-2.5 py-0.5 rounded-full">
+              Save ₹{savings.toLocaleString("en-IN")}
+            </span>
           </div>
         )}
       </div>

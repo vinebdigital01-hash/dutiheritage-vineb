@@ -639,37 +639,42 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
               {/* Live rating summary */}
               <a
                 href="#customer-reviews"
-                className="inline-flex items-center gap-2 text-[13px] w-fit group/rating"
+                className="inline-flex items-center gap-2 text-[13px] min-h-[44px] w-fit group/rating"
               >
-                <StarRating rating={averageRating || 0} size={15} />
-                {reviewCount > 0 ? (
+                {reviewCount >= 5 ? (
                   <>
+                    <StarRating rating={averageRating || 0} size={15} />
                     <span className="font-semibold text-neutral-900">
                       {averageRating.toFixed(1)}
                     </span>
-                    <span className="text-neutral-500 group-hover/rating:underline underline-offset-2">
-                      ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
+                    <span className="text-[#666] group-hover/rating:underline underline-offset-2">
+                      ({reviewCount} reviews)
                     </span>
                   </>
                 ) : (
-                  <span className="text-neutral-500 group-hover/rating:underline underline-offset-2">
-                    No reviews yet
-                  </span>
+                  <>
+                    <span className="inline-block bg-neutral-100 text-neutral-700 text-[11px] font-medium tracking-[1.2px] uppercase px-2.5 py-0.5 rounded-full">
+                      New
+                    </span>
+                    <span className="text-[#666] group-hover/rating:underline underline-offset-2">
+                      {reviewCount > 0 ? `(${reviewCount} ${reviewCount === 1 ? "review" : "reviews"})` : "Be the first to review"}
+                    </span>
+                  </>
                 )}
               </a>
 
               {/* Price Block */}
-                <div className="flex items-center gap-3 mt-1">
+                <div className="flex items-center flex-wrap gap-3 mt-1">
                   <span className="text-[32px] md:text-[36px] font-bold text-gray-900 tracking-tight">
-                    ₹{product.salePrice || product.price}
+                    ₹{Math.round(product.salePrice || product.price).toLocaleString("en-IN")}
                   </span>
                   {(product.salePrice && product.salePrice < product.price) ? (
                     <>
                       <span className="text-[18px] md:text-[20px] text-gray-400 line-through mt-2 font-medium">
-                        ₹{product.price}
+                        ₹{Math.round(product.price).toLocaleString("en-IN")}
                       </span>
-                      <span className="bg-[#EAF5EC] text-[#2E7D32] px-2 py-1 rounded-md text-[11px] font-bold uppercase mt-2">
-                        Save Rs. {product.price - product.salePrice}
+                      <span className="bg-[#EAF5EC] text-[#1F5E3B] px-2.5 py-1 rounded-full text-[11px] font-semibold mt-2">
+                        Save ₹{Math.round(product.price - product.salePrice).toLocaleString("en-IN")}
                       </span>
                     </>
                   ) : null}

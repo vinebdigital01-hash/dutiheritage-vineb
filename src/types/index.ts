@@ -19,6 +19,7 @@ export type Product = {
   sizes?: string[];
   colors?: string[];
   collectionId: string;
+  collectionName?: string;
   seoTitle?: string;
   seoDescription?: string;
   badge?: string; // Legacy

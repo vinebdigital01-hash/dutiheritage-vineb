@@ -1,5 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
-import { Order, Review } from "@/models";
+import { Collection, Order, Review } from "@/models";
 import { getStaffRole } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import type { Product } from "@/types";
@@ -130,19 +130,27 @@ export async function attachReviewStatsToProducts(
   if (!ids.length) return products;
 
   await connectDB();
-  const stats = await Review.aggregate<{
-    _id: string;
-    avg: number;
-    count: number;
-  }>([
-    { $match: { status: "approved", productId: { $in: ids } } },
-    {
-      $group: {
-        _id: "$productId",
-        avg: { $avg: "$rating" },
-        count: { $sum: 1 },
+  const collectionIds = Array.from(
+    new Set(products.map((p) => p.collectionId).filter((id) => id && /^[a-f\d]{24}$/i.test(id)))
+  );
+  const [stats, collections] = await Promise.all([
+    Review.aggregate<{
+      _id: string;
+      avg: number;
+      count: number;
+    }>([
+      { $match: { status: "approved", productId: { $in: ids } } },
+      {
+        $group: {
+          _id: "$productId",
+          avg: { $avg: "$rating" },
+          count: { $sum: 1 },
+        },
       },
-    },
+    ]),
+    collectionIds.length
+      ? Collection.find({}).where("_id").in(collectionIds).select("name").lean()
+      : Promise.resolve([]),
   ]);
 
   const byId = new Map<string, { avg: number; count: number }>();
@@ -152,11 +160,16 @@ export async function attachReviewStatsToProducts(
       count: Number(s.count || 0),
     });
   }
+  const colNameById = new Map<string, string>();
+  for (const c of collections) {
+    colNameById.set(String(c._id), String(c.name || ""));
+  }
 
   return products.map((p) => {
     const stat = byId.get(p.id);
     return {
       ...p,
+      collectionName: p.collectionName || colNameById.get(p.collectionId) || undefined,
       averageRating: stat ? stat.avg : 0,
       reviewCount: stat ? stat.count : 0,
     };
