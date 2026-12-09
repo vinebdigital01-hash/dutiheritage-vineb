@@ -111,6 +111,7 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
   const mainActionsRef = useRef<HTMLDivElement>(null);
   const [isMainActionsVisible, setIsMainActionsVisible] = useState(false);
   const [reviews, setReviews] = useState<ReviewDTO[]>([]);
+  const [visibleReviewsCount, setVisibleReviewsCount] = useState(5);
   const [reviewCount, setReviewCount] = useState(0);
   const [averageRating, setAverageRating] = useState(0);
   const [reviewRating, setReviewRating] = useState(5);
@@ -951,53 +952,78 @@ export const ProductClient = ({ product, suggestedProducts = [] }: { product: Pr
               </button>
             </p>
           ) : (
-            <ul className="max-w-[800px] mx-auto flex flex-col gap-6 text-left">
-              {reviews.map((r) => (
-                <li
-                  key={r.id}
-                  className="border-b border-[var(--color-border)] pb-6 last:border-0"
-                >
-                  <div className="flex items-center justify-between gap-3 mb-2">
-                    <div>
-                      <p className="text-[13px] font-medium">{r.userName}</p>
-                      <p className="text-[11px] text-[var(--color-text-muted)]">
-                        {r.isVerifiedPurchase ? "Verified purchase" : "Review"}
-                        {r.createdAt
-                          ? ` · ${new Date(r.createdAt).toLocaleDateString("en-IN", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                              hour: "numeric",
-                              minute: "2-digit"
-                            })}`
-                          : ""}
+            <>
+              <ul className="max-w-[800px] mx-auto flex flex-col gap-6 text-left">
+                {reviews.slice(0, visibleReviewsCount).map((r) => (
+                  <li
+                    key={r.id}
+                    className="border-b border-[var(--color-border)] pb-6 last:border-0"
+                  >
+                    <div className="flex items-center justify-between gap-3 mb-2">
+                      <div>
+                        <p className="text-[13px] font-medium">{r.userName}</p>
+                        <p className="text-[11px] text-[var(--color-text-muted)]">
+                          {r.isVerifiedPurchase ? "Verified purchase" : "Review"}
+                          {r.createdAt
+                            ? ` · ${new Date(r.createdAt).toLocaleDateString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                                hour: "numeric",
+                                minute: "2-digit"
+                              })}`
+                            : ""}
+                        </p>
+                      </div>
+                      <StarRating rating={r.rating} size={13} />
+                    </div>
+                    {r.comment && (
+                      <p className="text-[14px] text-[var(--color-text)] leading-relaxed">
+                        {r.comment}
                       </p>
-                    </div>
-                    <StarRating rating={r.rating} size={13} />
-                  </div>
-                  {r.comment && (
-                    <p className="text-[14px] text-[var(--color-text)] leading-relaxed">
-                      {r.comment}
-                    </p>
+                    )}
+                    {r.images && r.images.length > 0 && (
+                      <div className="flex flex-wrap gap-2.5 mt-3">
+                        {r.images.map((src, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setPreviewReviewImage(src)}
+                            className="relative w-16 h-20 sm:w-20 sm:h-24 rounded-lg overflow-hidden border border-[var(--color-border)] hover:opacity-90 hover:scale-[1.02] transition-all bg-neutral-100 cursor-pointer shadow-sm group"
+                          >
+                            <Image src={src} alt={`Review photo ${idx + 1}`} fill className="object-cover" sizes="96px" />
+                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+
+              {reviews.length > 5 && (
+                <div className="max-w-[800px] mx-auto mt-8 flex items-center justify-center gap-3">
+                  {visibleReviewsCount < reviews.length && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleReviewsCount((c) => c + 5)}
+                      className="border border-neutral-900 px-6 py-2.5 text-[12px] font-medium uppercase tracking-[1.5px] text-neutral-900 hover:bg-neutral-900 hover:text-white transition-colors cursor-pointer"
+                    >
+                      Show more reviews ({reviews.length - visibleReviewsCount} remaining)
+                    </button>
                   )}
-                  {r.images && r.images.length > 0 && (
-                    <div className="flex flex-wrap gap-2.5 mt-3">
-                      {r.images.map((src, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setPreviewReviewImage(src)}
-                          className="relative w-16 h-20 sm:w-20 sm:h-24 rounded-lg overflow-hidden border border-[var(--color-border)] hover:opacity-90 hover:scale-[1.02] transition-all bg-neutral-100 cursor-pointer shadow-sm group"
-                        >
-                          <Image src={src} alt={`Review photo ${idx + 1}`} fill className="object-cover" sizes="96px" />
-                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
-                        </button>
-                      ))}
-                    </div>
+                  {visibleReviewsCount > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleReviewsCount(5)}
+                      className="border border-[var(--color-border)] px-5 py-2.5 text-[12px] font-medium uppercase tracking-[1.5px] text-neutral-600 hover:border-neutral-900 hover:text-neutral-900 transition-colors cursor-pointer"
+                    >
+                      Show less
+                    </button>
                   )}
-                </li>
-              ))}
-            </ul>
+                </div>
+              )}
+            </>
           )}
         </div>
 
