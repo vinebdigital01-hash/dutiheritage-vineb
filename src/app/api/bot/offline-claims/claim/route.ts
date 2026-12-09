@@ -20,7 +20,8 @@ export async function POST(request: Request) {
     const claimId = String(body.claimId || "")
       .trim()
       .toUpperCase()
-      .replace(/^CLAIM-ORDER-/, "");
+      .replace(/^(?:CLAIM[-_\s]*ORDER[-_\s]*|CLAIM[-_\s]*)/, "")
+      .replace(/[^A-Z0-9]/g, "");
     const phoneRaw = String(body.phone || "").trim();
     if (!claimId || !phoneRaw) {
       throw new ApiError("claimId and phone are required");

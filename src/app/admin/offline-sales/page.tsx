@@ -242,9 +242,12 @@ export default function OfflineSalesPage() {
     setBusy(true);
     try {
       const priceVal = Number(priceOverride) || selectedProduct?.price || 0;
-      await adminFetch<ClaimResult>("/api/admin/offline-claims", {
+      const res = await adminFetch<
+        ClaimResult & { orderId?: string; whatsappSent?: boolean; whatsappError?: string }
+      >("/api/admin/offline-claims", {
         method: "POST",
         body: JSON.stringify({
+          mode: "direct",
           productId: selectedProductId,
           size: selectedSize,
           color: selectedColor,
@@ -277,10 +280,19 @@ export default function OfflineSalesPage() {
         })
       );
 
+      const waStatusNote = customerPhone.trim()
+        ? res.whatsappSent
+          ? " WhatsApp confirmation sent."
+          : ` WhatsApp failed: ${res.whatsappError || "Bot unreachable"}.`
+        : "";
       setDirectSaleSuccess(
-        `Sale recorded for ${selectedProduct?.name} (${selectedSize})! Stock deducted.`
+        `Sale recorded${res.orderId ? ` (${res.orderId})` : ""} for ${selectedProduct?.name} (${selectedSize})! Stock deducted.${waStatusNote}`
       );
-      show(`Sale completed: ${selectedProduct?.name} (${selectedSize})`);
+      show(
+        `Sale completed${res.orderId ? ` · Order ${res.orderId}` : ""}${
+          customerPhone.trim() && !res.whatsappSent ? " (WhatsApp failed)" : ""
+        }`
+      );
     } catch (e) {
       show(
         e instanceof AdminApiError ? e.message : "Failed to record sale",
@@ -303,6 +315,7 @@ export default function OfflineSalesPage() {
       const data = await adminFetch<ClaimResult>("/api/admin/offline-claims", {
         method: "POST",
         body: JSON.stringify({
+          mode: "qr",
           productId: selectedProductId,
           size: selectedSize,
           color: selectedColor,

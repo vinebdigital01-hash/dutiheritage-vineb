@@ -1,9 +1,13 @@
 import { connectDB } from "@/lib/mongodb";
-import { OfflineClaim, Product } from "@/models";
+import { Customer, OfflineClaim, Order, Product } from "@/models";
 import { requireAuth } from "@/lib/auth";
 import { OPS_WRITE } from "@/lib/rbac";
 import { adjustInventory } from "@/services/inventory";
+import { normalizeBotPhone, phoneMatchOr } from "@/lib/bot-phone";
+import { sendWhatsApp } from "@/lib/whatsapp";
+import { revalidateStorefront } from "@/lib/revalidate";
 import {
+  generateOrderId,
   handleApiError,
   jsonCreated,
   jsonOk,
@@ -28,7 +32,7 @@ function randomClaimId(len = 6): string {
 export async function POST(request: Request) {
   try {
     requireMongo();
-    await requireAuth(request, { admin: true, roles: OPS_WRITE });
+    const authUser = await requireAuth(request, { admin: true, roles: OPS_WRITE });
     await connectDB();
 
     const body = await request.json();
@@ -37,7 +41,10 @@ export async function POST(request: Request) {
     const color = String(body.color || "").trim();
     const quantity = Math.max(1, Number(body.quantity) || 1);
     const deductStock = Boolean(body.deductStock);
-    const paymentMethod = String(body.paymentMethod || "cash").trim();
+    const paymentMethod = String(body.paymentMethod || "cash").trim().toLowerCase();
+    const mode = body.mode === "direct" ? "direct" : "qr";
+    const rawPhone = String(body.customerPhone || "").trim();
+    const phone = rawPhone.replace(/\D/g, "").length >= 10 ? normalizeBotPhone(rawPhone) : "";
 
     if (!productId || !size) {
       throw new ApiError("productId and size are required");
@@ -66,6 +73,7 @@ export async function POST(request: Request) {
       body.price !== undefined && Number(body.price) >= 0
         ? Number(body.price)
         : defaultPrice;
+    const lineTotal = unitPrice * quantity;
 
     // Deduct stock if requested
     if (deductStock) {
@@ -74,6 +82,109 @@ export async function POST(request: Request) {
         false,
         { reason: "admin", actor: "offline-pos" }
       );
+    }
+
+    let orderId: string | undefined;
+    let whatsappSent = false;
+    let whatsappError: string | undefined;
+
+    if (mode === "direct") {
+      const now = new Date();
+      orderId = generateOrderId();
+
+      let customerDoc = phone
+        ? await Customer.findOne({ $or: phoneMatchOr("phone", phone) })
+        : null;
+      if (phone && !customerDoc) {
+        customerDoc = await Customer.create({
+          phone,
+          name: "Offline Customer",
+          source: "manual",
+          walletBalance: 0,
+        });
+      }
+
+      await Order.create({
+        orderId,
+        customerId: customerDoc?._id,
+        customer: {
+          name: customerDoc?.name || "Offline Customer",
+          email: customerDoc?.email || "",
+          phone: phone || "0000000000",
+          address: "Offline Store Purchase",
+          city: "Offline",
+          state: "Offline",
+          pinCode: "000000",
+          country: "IN",
+        },
+        items: [
+          {
+            productId: product._id.toString(),
+            slug: product.slug,
+            name: product.name,
+            image: product.image || "",
+            size,
+            color: color || undefined,
+            quantity,
+            price: unitPrice,
+            salePrice: product.salePrice || undefined,
+            hsn: product.hsn || undefined,
+            gstRate: product.gstRate || undefined,
+          },
+        ],
+        subtotal: lineTotal,
+        discount: 0,
+        shipping: 0,
+        total: lineTotal,
+        paymentMethod: "prepaid",
+        paymentStatus: "paid",
+        status: "Delivered",
+        tags: ["offline", "offline-pos", paymentMethod],
+        notes: `Offline POS (${paymentMethod.toUpperCase()}) · Claim ${claimId}`,
+        timeline: [
+          {
+            at: now,
+            actor: authUser.email || authUser.uid || "admin",
+            action: "placed",
+            toStatus: "Delivered",
+            message: `Offline store sale (${paymentMethod.toUpperCase()})`,
+            internal: false,
+          },
+        ],
+      } as Record<string, unknown>);
+
+      if (customerDoc) {
+        customerDoc.walletBalance = Number(customerDoc.walletBalance || 0) + 100;
+        customerDoc.totalOrders = Number(customerDoc.totalOrders || 0) + 1;
+        customerDoc.totalSpent = Number(customerDoc.totalSpent || 0) + lineTotal;
+        customerDoc.lastPurchase = now;
+        if (phone) customerDoc.phone = phone;
+        await customerDoc.save();
+      }
+
+      if (phone) {
+        const variantStr = [size ? `Size: ${size}` : "", color ? `Color: ${color}` : ""]
+          .filter(Boolean)
+          .join(", ");
+        const msg = [
+          `Thank you for shopping with *Duti Heritage*! ✨`,
+          ``,
+          `🧾 *Order Confirmed:* ${orderId}`,
+          `👗 *Item:* ${product.name}${variantStr ? ` (${variantStr})` : ""} × ${quantity}`,
+          `💰 *Paid:* ₹${lineTotal.toLocaleString("en-IN")} (${paymentMethod.toUpperCase()})`,
+          `🎁 *Loyalty Reward:* +100 points added to your account!`,
+          ``,
+          `We hope you love your outfit. Reply anytime if you need help!`,
+        ].join("\n");
+
+        const waRes = await sendWhatsApp({
+          phone,
+          message: msg,
+          imageUrl: product.image || undefined,
+        });
+        whatsappSent = Boolean(waRes.ok && !waRes.skipped);
+        if (!waRes.ok) whatsappError = waRes.error;
+      }
     }
 
     const doc = await OfflineClaim.create({
@@ -85,8 +196,14 @@ export async function POST(request: Request) {
       quantity,
       price: unitPrice,
       paymentMethod,
-      isClaimed: false,
+      isClaimed: mode === "direct" && Boolean(phone),
+      claimedByPhone: mode === "direct" && phone ? phone : undefined,
+      orderId,
     });
+
+    if (product.slug) {
+      revalidateStorefront({ productSlugs: [product.slug], includeListing: true });
+    }
 
     // Default to Duti Heritage WhatsApp bot number if env not set
     const botPhone = (
@@ -104,6 +221,7 @@ export async function POST(request: Request) {
 
     return jsonCreated({
       claimId: doc.claimId,
+      orderId,
       productId: doc.productId,
       productName: doc.productName,
       size: doc.size,
@@ -111,6 +229,8 @@ export async function POST(request: Request) {
       quantity: doc.quantity,
       price: doc.price,
       paymentMethod: doc.paymentMethod,
+      whatsappSent,
+      whatsappError,
       waUrl,
     });
   } catch (error) {
